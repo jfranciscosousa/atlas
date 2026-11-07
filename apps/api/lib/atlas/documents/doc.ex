@@ -10,7 +10,8 @@ defmodule Atlas.Documents.Doc do
     otp_app: :atlas,
     domain: Atlas.Documents,
     data_layer: AshPostgres.DataLayer,
-    authorizers: [Ash.Policy.Authorizer]
+    authorizers: [Ash.Policy.Authorizer],
+    extensions: [AshTypescript.Resource]
 
   @kinds Atlas.Kinds.kinds()
   @sections Atlas.Kinds.all_sections()
@@ -20,15 +21,56 @@ defmodule Atlas.Documents.Doc do
     repo Atlas.Repo
   end
 
+  typescript do
+    type_name "RichTextDoc"
+  end
+
   actions do
     defaults [:read]
 
     create :put do
       primary? true
-      accept [:kind, :record_id, :section, :state, :revision, :epoch]
+      accept [:kind, :record_id, :section, :state, :revision, :epoch, :edited_at]
       upsert? true
       upsert_identity :doc
-      upsert_fields [:state, :revision, :epoch]
+      upsert_fields [:state, :revision, :epoch, :edited_at]
+    end
+
+    # The checkpoint timer marks the revision it saved. `edited_at` stays the time of the last
+    # edit, so a checkpoint write does not look like an edit.
+    update :checkpointed do
+      accept [:checkpointed_revision, :checkpointed_at]
+    end
+
+    # Lists the saved versions of one rich-text section. Used by the app and the MCP tools.
+    action :list_checkpoints, :map do
+      argument :kind, :atom, allow_nil?: false, constraints: [one_of: @kinds]
+      argument :id, :uuid, allow_nil?: false
+      argument :section, :atom, allow_nil?: false, constraints: [one_of: @sections]
+      argument :limit, :integer, allow_nil?: false, default: 50, constraints: [min: 1, max: 200]
+
+      run Atlas.Mcp.ListCheckpoints
+    end
+
+    # Reads the blocks of one saved version. Used by the app and the MCP tools.
+    action :read_checkpoint, :map do
+      argument :kind, :atom, allow_nil?: false, constraints: [one_of: @kinds]
+      argument :id, :uuid, allow_nil?: false
+      argument :section, :atom, allow_nil?: false, constraints: [one_of: @sections]
+      argument :checkpoint_id, :uuid, allow_nil?: false
+
+      run Atlas.Mcp.ReadCheckpoint
+    end
+
+    # Restores one saved version as a new revision. Used by the app and the MCP tools.
+    action :restore_checkpoint, :map do
+      argument :kind, :atom, allow_nil?: false, constraints: [one_of: @kinds]
+      argument :id, :uuid, allow_nil?: false
+      argument :section, :atom, allow_nil?: false, constraints: [one_of: @sections]
+      argument :checkpoint_id, :uuid, allow_nil?: false
+      argument :expected_revision, :integer, constraints: [min: 0]
+
+      run Atlas.Mcp.RestoreCheckpoint
     end
 
     # Edits the blocks of one rich-text section as a live edit. Used by the MCP tools.
@@ -138,7 +180,10 @@ defmodule Atlas.Documents.Doc do
              :read_blocks,
              :get_many,
              :read_blocks_many,
-             :edit_blocks_many
+             :edit_blocks_many,
+             :list_checkpoints,
+             :read_checkpoint,
+             :restore_checkpoint
            ]) do
       authorize_if always()
     end
@@ -156,6 +201,20 @@ defmodule Atlas.Documents.Doc do
     # Counts how often the state was rebuilt from the JSON. A client that holds an older
     # epoch has a document the server no longer knows, and must start over.
     attribute :epoch, :integer, allow_nil?: false, default: 1, public?: true
+
+    # The time of the last stored edit. A checkpoint write must not change it.
+    attribute :edited_at, :utc_datetime_usec,
+      allow_nil?: false,
+      default: &DateTime.utc_now/0,
+      public?: true
+
+    # The last revision copied into `rich_text_checkpoints`, and when.
+    attribute :checkpointed_revision, :integer, allow_nil?: false, default: 0, public?: true
+
+    attribute :checkpointed_at, :utc_datetime_usec,
+      allow_nil?: false,
+      default: &DateTime.utc_now/0,
+      public?: true
 
     update_timestamp :updated_at
   end

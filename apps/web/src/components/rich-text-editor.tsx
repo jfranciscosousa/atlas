@@ -19,11 +19,13 @@ import type { SessionSection } from "../hooks/use-sessions";
 import "@blocknote/shadcn/style.css";
 
 import type { EntrySection } from "../hooks/use-entries";
+import type { SectionAddress } from "../hooks/use-checkpoints";
 import type { CharacterSection } from "../hooks/use-characters";
 
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import { Alert, AlertDescription } from "./ui/alert";
+import { HistoryPanel } from "./history-panel";
 import { revealBlock } from "../lib/reveal-block";
 import { summarize, type Person } from "../lib/presence";
 import { createImageResolver, uploadImage } from "../lib/images";
@@ -175,6 +177,11 @@ export default function RichTextEditor({
   const [notice, setNotice] = useState<CollabNotice>();
   const [save, setSave] = useState<SaveState>("idle");
   const [people, setPeople] = useState<Person[]>([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  // Each restore opens the live document again, so the editor shows the restored text.
+  const [generation, setGeneration] = useState(0);
+  // The server announces a restore as a reset. The editor that restored must not show that notice.
+  const restoringRef = useRef(false);
   // Once the first sync is done the live document replaces the saved text for good.
   const [live, setLive] = useState(false);
   // The blocker reads the latest value outside React's render cycle.
@@ -189,11 +196,15 @@ export default function RichTextEditor({
         if (next === "synced") setLive(true);
       },
       onPermissions: setCanWrite,
-      onNotice: setNotice,
+      onNotice: next => {
+        if (next.kind === "reset" && restoringRef.current) return;
+        setNotice(next);
+      },
       onSaveState: setSave,
       onPresence: setPeople,
     });
     collabRef.current = opened;
+    restoringRef.current = false;
     setCollab(opened);
     return () => {
       opened.destroy();
@@ -206,7 +217,7 @@ export default function RichTextEditor({
       setPeople([]);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the CSRF token does not change the document
-  }, [ref]);
+  }, [ref, generation]);
 
   const resolveFileUrl = useMemo(
     () =>
@@ -304,6 +315,17 @@ export default function RichTextEditor({
     notice?.kind === "unavailable";
 
   const writing = canWrite && !readOnly;
+
+  const restoreVersion = async (restore: () => Promise<unknown>) => {
+    restoringRef.current = true;
+    try {
+      await restore();
+    } catch (error) {
+      restoringRef.current = false;
+      throw error;
+    }
+    setGeneration(value => value + 1);
+  };
   const statusText = notice
     ? undefined
     : !live
@@ -383,6 +405,16 @@ export default function RichTextEditor({
               {more > 0 && ` and ${more} more`}
             </span>
           )}
+          {writing && live && !closed && (
+            <Button
+              id={`${id}-history`}
+              variant="ghost"
+              size="sm"
+              onClick={() => setHistoryOpen(true)}
+            >
+              History
+            </Button>
+          )}
           <span id={`${id}-status`} role="status" aria-live="polite">
             {statusText}
           </span>
@@ -431,6 +463,21 @@ export default function RichTextEditor({
             )}
           </BlockNoteView>
         </div>
+      )}
+      {writing && (
+        <HistoryPanel
+          address={
+            {
+              kind: kindName(parent.kind),
+              id: parent.id,
+              section,
+            } as SectionAddress
+          }
+          label={label}
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          onRestore={restoreVersion}
+        />
       )}
       {notice && (
         <Alert id={`${id}-error`} variant="destructive" className="mt-3">

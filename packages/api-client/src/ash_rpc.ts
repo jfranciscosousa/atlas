@@ -3367,6 +3367,214 @@ export async function validateUpdateSkill(
 }
 
 
+export type ListCheckpointsInput = {
+  kind: "campaign" | "character" | "creature" | "faction" | "item" | "location" | "note" | "npc" | "player_log" | "plot" | "session" | "skill";
+  id: UUID;
+  section: "body" | "description" | "log" | "prep" | "progress_rewards" | "secret_notes";
+  limit?: number;
+};
+
+export type InferListCheckpointsResult = Record<string, any>;
+
+export type ListCheckpointsResult = | { success: true; data: InferListCheckpointsResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Doc
+ *
+ * @ashActionType :action
+ */
+export async function listCheckpoints(
+  config: {
+  tenant?: string;
+  input: ListCheckpointsInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ListCheckpointsResult> {
+  const payload = {
+    action: "list_checkpoints",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeActionRpcRequest<ListCheckpointsResult>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Execute generic action on Doc
+ *
+ * @ashActionType :action
+ * @validation true
+ */
+export async function validateListCheckpoints(
+  config: {
+  tenant?: string;
+  input: ListCheckpointsInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "list_checkpoints",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
+export type ReadCheckpointInput = {
+  kind: "campaign" | "character" | "creature" | "faction" | "item" | "location" | "note" | "npc" | "player_log" | "plot" | "session" | "skill";
+  id: UUID;
+  section: "body" | "description" | "log" | "prep" | "progress_rewards" | "secret_notes";
+  checkpointId: UUID;
+};
+
+export type InferReadCheckpointResult = Record<string, any>;
+
+export type ReadCheckpointResult = | { success: true; data: InferReadCheckpointResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Doc
+ *
+ * @ashActionType :action
+ */
+export async function readCheckpoint(
+  config: {
+  tenant?: string;
+  input: ReadCheckpointInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ReadCheckpointResult> {
+  const payload = {
+    action: "read_checkpoint",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeActionRpcRequest<ReadCheckpointResult>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Execute generic action on Doc
+ *
+ * @ashActionType :action
+ * @validation true
+ */
+export async function validateReadCheckpoint(
+  config: {
+  tenant?: string;
+  input: ReadCheckpointInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "read_checkpoint",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
+export type RestoreCheckpointInput = {
+  kind: "campaign" | "character" | "creature" | "faction" | "item" | "location" | "note" | "npc" | "player_log" | "plot" | "session" | "skill";
+  id: UUID;
+  section: "body" | "description" | "log" | "prep" | "progress_rewards" | "secret_notes";
+  checkpointId: UUID;
+  expectedRevision?: number | null;
+};
+
+export type InferRestoreCheckpointResult = Record<string, any>;
+
+export type RestoreCheckpointResult = | { success: true; data: InferRestoreCheckpointResult; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Execute generic action on Doc
+ *
+ * @ashActionType :action
+ */
+export async function restoreCheckpoint(
+  config: {
+  tenant?: string;
+  input: RestoreCheckpointInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<RestoreCheckpointResult> {
+  const payload = {
+    action: "restore_checkpoint",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeActionRpcRequest<RestoreCheckpointResult>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Execute generic action on Doc
+ *
+ * @ashActionType :action
+ * @validation true
+ */
+export async function validateRestoreCheckpoint(
+  config: {
+  tenant?: string;
+  input: RestoreCheckpointInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "restore_checkpoint",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    input: config.input
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
 export type GetImageUrlInput = {
   id: UUID;
 };

@@ -4,6 +4,7 @@ defmodule Atlas.Images.CleanupTest do
   import Atlas.Fixtures
 
   alias Atlas.Images.{Cleanup, Image}
+  alias Atlas.RichText.{Checkpoints, Collab}
 
   setup do
     gm = user()
@@ -91,6 +92,27 @@ defmodule Atlas.Images.CleanupTest do
     assert file?(image)
 
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [], ctx.gm)
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    refute stored?(image)
+    refute file?(image)
+  end
+
+  test "keeps an image that only a checkpoint still holds", ctx do
+    image = image(ctx.gm)
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [block(image)], ctx.gm)
+
+    target = elem(Collab.parse("note:#{ctx.note.id}:body"), 1)
+    assert {:ok, _checkpoint} = Checkpoints.create(target)
+
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    assert stored?(image)
+    assert file?(image)
+
+    Repo.query!("DELETE FROM rich_text_checkpoints WHERE record_id = $1", [
+      Ecto.UUID.dump!(ctx.note.id)
+    ])
+
     assert :ok = Cleanup.perform(%Oban.Job{})
     refute stored?(image)
     refute file?(image)

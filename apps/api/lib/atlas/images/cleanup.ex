@@ -50,22 +50,32 @@ defmodule Atlas.Images.Cleanup do
   end
 
   defp references_sql do
-    Application.fetch_env!(:atlas, :ash_domains)
-    |> Enum.flat_map(&Ash.Domain.Info.resources/1)
-    |> Enum.flat_map(fn resource ->
-      Enum.map(RichText.sections(resource), fn section ->
-        table = quote_identifier(AshPostgres.DataLayer.Info.table(resource))
-        column = quote_identifier(RichText.json_attribute(section))
+    live =
+      Application.fetch_env!(:atlas, :ash_domains)
+      |> Enum.flat_map(&Ash.Domain.Info.resources/1)
+      |> Enum.flat_map(fn resource ->
+        Enum.map(RichText.sections(resource), fn section ->
+          table = quote_identifier(AshPostgres.DataLayer.Info.table(resource))
+          column = quote_identifier(RichText.json_attribute(section))
 
-        """
-        SELECT 1 FROM #{table}
-        WHERE jsonb_path_exists(#{column},
-          '$.** ? (@.type == "image" && @.props.url == $ref)',
-          jsonb_build_object('ref', 'atlas-image:' || images.id::text))
-        """
+          """
+          SELECT 1 FROM #{table}
+          WHERE jsonb_path_exists(#{column},
+            '$.** ? (@.type == "image" && @.props.url == $ref)',
+            jsonb_build_object('ref', 'atlas-image:' || images.id::text))
+          """
+        end)
       end)
-    end)
-    |> Enum.join(" UNION ALL ")
+
+    # A restore must be able to bring back an image that only an old checkpoint still holds.
+    checkpoints = """
+    SELECT 1 FROM rich_text_checkpoints
+    WHERE jsonb_path_exists(json,
+      '$.** ? (@.type == "image" && @.props.url == $ref)',
+      jsonb_build_object('ref', 'atlas-image:' || images.id::text))
+    """
+
+    Enum.join(live ++ [checkpoints], " UNION ALL ")
   end
 
   defp quote_identifier(value), do: "\"" <> String.replace(to_string(value), "\"", "\"\"") <> "\""

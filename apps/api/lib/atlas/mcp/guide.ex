@@ -135,6 +135,43 @@ defmodule Atlas.Mcp.Guide do
     """
   end
 
+  @doc "The description of `list_checkpoints`."
+  def list_checkpoints do
+    """
+    List the saved versions (checkpoints) of one rich-text section, newest first. kind, id and
+    section are as in edit_blocks. Only a person who may edit the section may read its history.
+    Each checkpoint has its id, the revision it holds, the time it was saved and a short preview.
+    The result also has the current revision. Use read_checkpoint for the blocks of one version
+    and restore_checkpoint to put it back. A restore creates a new revision: it keeps history.
+    #{audience_reminder()}
+    """
+  end
+
+  @doc "The description of `read_checkpoint`."
+  def read_checkpoint do
+    """
+    Read the blocks of one saved version (checkpoint) of a rich-text section. kind, id and
+    section are as in edit_blocks; checkpoint_id comes from list_checkpoints. The result has the
+    blocks, the revision, the time and the audience of the section. Reading history needs the
+    right to edit the section. #{audience_reminder()}
+
+    #{blocks()}\
+    """
+  end
+
+  @doc "The description of `restore_checkpoint`."
+  def restore_checkpoint do
+    """
+    Restore one saved version (checkpoint) of a rich-text section. kind, id and section are as in
+    edit_blocks; checkpoint_id comes from list_checkpoints. The server writes the checkpoint's
+    blocks through the section's save, so the section gets a new revision and open editors reload
+    the text. History stays: the checkpoint is kept, and the version before the restore is saved
+    as a checkpoint first. Pass expected_revision from your last read to refuse the restore when
+    anyone changed the section since. Only a person who may edit the section may restore it.
+    #{audience_reminder()}
+    """
+  end
+
   @doc "The description of `get_many`."
   def get_many do
     """
