@@ -5,7 +5,7 @@ defmodule Atlas.Documents.CheckpointPrune do
   The newest checkpoint of every section (highest revision for the same kind, record, and
   section) is always kept, however old it is.
   """
-  use Oban.Worker, queue: :default, max_attempts: 5
+  use Oban.Worker, queue: :maintenance, max_attempts: 5
 
   alias Atlas.Repo
 

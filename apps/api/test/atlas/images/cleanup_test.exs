@@ -18,32 +18,6 @@ defmodule Atlas.Images.CleanupTest do
     %{gm: gm, campaign: campaign, note: note, session: session}
   end
 
-  defp image(gm, old? \\ true) do
-    key = "images/#{Ecto.UUID.generate()}.webp"
-    :ok = Atlas.Storage.put(key, "webp", "image/webp")
-
-    image =
-      Ash.create!(Image, %{storage_key: key, byte_size: 4, width: 1, height: 1}, actor: gm)
-
-    if old? do
-      Repo.query!("UPDATE images SET inserted_at = now() - interval '2 days' WHERE id = $1", [
-        Ecto.UUID.dump!(image.id)
-      ])
-    end
-
-    on_exit(fn -> Atlas.Storage.delete(key) end)
-    image
-  end
-
-  defp block(image) do
-    %{
-      "id" => "image",
-      "type" => "image",
-      "props" => %{"url" => "atlas-image:#{image.id}"},
-      "children" => []
-    }
-  end
-
   defp stored?(image),
     do: Ash.get(Image, image.id, authorize?: false, not_found_error?: false) != {:ok, nil}
 
@@ -54,8 +28,8 @@ defmodule Atlas.Images.CleanupTest do
   end
 
   test "deletes removed images from storage and the database; repeated runs succeed", ctx do
-    image = image(ctx.gm)
-    save_section!(Atlas.Content.Note, ctx.note.id, :body, [block(image)], ctx.gm)
+    image = uploaded_image(ctx.gm)
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
 
     assert :ok = Cleanup.perform(%Oban.Job{})
@@ -64,13 +38,13 @@ defmodule Atlas.Images.CleanupTest do
     assert :ok = Cleanup.perform(%Oban.Job{})
 
     assert {:error, _} =
-             save_section(Atlas.Content.Note, ctx.note.id, :body, [block(image)], ctx.gm)
+             save_section(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
   end
 
   test "keeps recent uploads and images referenced by nested blocks in archived notes", ctx do
-    recent = image(ctx.gm, false)
-    referenced = image(ctx.gm)
-    blocks = [Map.put(paragraph("Parent"), "children", [block(referenced)])]
+    recent = uploaded_image(ctx.gm, false)
+    referenced = uploaded_image(ctx.gm)
+    blocks = [Map.put(paragraph("Parent"), "children", [image_block(referenced)])]
     save_section!(Atlas.Content.Note, ctx.note.id, :body, blocks, ctx.gm)
     ctx.note |> Ash.Changeset.for_update(:archive, %{}, actor: ctx.gm) |> Ash.update!()
 
@@ -83,9 +57,9 @@ defmodule Atlas.Images.CleanupTest do
   end
 
   test "keeps shared images until the last reference is removed, including GM-only prep", ctx do
-    image = image(ctx.gm)
-    save_section!(Atlas.Content.Note, ctx.note.id, :body, [block(image)], ctx.gm)
-    save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [block(image)], ctx.gm)
+    image = uploaded_image(ctx.gm)
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
+    save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [image_block(image)], ctx.gm)
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
     assert :ok = Cleanup.perform(%Oban.Job{})
     assert stored?(image)
@@ -98,8 +72,8 @@ defmodule Atlas.Images.CleanupTest do
   end
 
   test "keeps an image that only a checkpoint still holds", ctx do
-    image = image(ctx.gm)
-    save_section!(Atlas.Content.Note, ctx.note.id, :body, [block(image)], ctx.gm)
+    image = uploaded_image(ctx.gm)
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
 
     target = elem(Collab.parse("note:#{ctx.note.id}:body"), 1)
     assert {:ok, _checkpoint} = Checkpoints.create(target)
@@ -119,18 +93,18 @@ defmodule Atlas.Images.CleanupTest do
   end
 
   test "one run sorts many images: checkpoint images stay, the rest go", ctx do
-    nested = image(ctx.gm)
-    top = image(ctx.gm)
-    unused = for _ <- 1..5, do: image(ctx.gm)
+    nested = uploaded_image(ctx.gm)
+    top = uploaded_image(ctx.gm)
+    unused = for _ <- 1..5, do: uploaded_image(ctx.gm)
 
     wrapper = %{
       "id" => "wrapper",
       "type" => "paragraph",
       "props" => %{},
-      "children" => [block(nested)]
+      "children" => [image_block(nested)]
     }
 
-    save_section!(Atlas.Content.Note, ctx.note.id, :body, [wrapper, block(top)], ctx.gm)
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [wrapper, image_block(top)], ctx.gm)
 
     target = elem(Collab.parse("note:#{ctx.note.id}:body"), 1)
     assert {:ok, _checkpoint} = Checkpoints.create(target)
@@ -145,15 +119,15 @@ defmodule Atlas.Images.CleanupTest do
 
   test "one run keeps images held by live sections of several resources and deletes the rest",
        ctx do
-    in_note = image(ctx.gm)
-    in_log = image(ctx.gm)
-    in_prep = image(ctx.gm)
-    unused = for _ <- 1..3, do: image(ctx.gm)
+    in_note = uploaded_image(ctx.gm)
+    in_log = uploaded_image(ctx.gm)
+    in_prep = uploaded_image(ctx.gm)
+    unused = for _ <- 1..3, do: uploaded_image(ctx.gm)
 
-    nested = [Map.put(paragraph("Parent"), "children", [block(in_note)])]
+    nested = [Map.put(paragraph("Parent"), "children", [image_block(in_note)])]
     save_section!(Atlas.Content.Note, ctx.note.id, :body, nested, ctx.gm)
-    save_section!(Atlas.Campaigns.Session, ctx.session.id, :log, [block(in_log)], ctx.gm)
-    save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [block(in_prep)], ctx.gm)
+    save_section!(Atlas.Campaigns.Session, ctx.session.id, :log, [image_block(in_log)], ctx.gm)
+    save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [image_block(in_prep)], ctx.gm)
 
     assert :ok = Cleanup.perform(%Oban.Job{})
 
@@ -169,14 +143,14 @@ defmodule Atlas.Images.CleanupTest do
   end
 
   test "missing objects do not prevent metadata cleanup", ctx do
-    image = image(ctx.gm)
+    image = uploaded_image(ctx.gm)
     assert :ok = Atlas.Storage.delete(image.storage_key)
     assert :ok = Cleanup.perform(%Oban.Job{})
     refute stored?(image)
   end
 
   test "storage failures keep metadata for a retry", ctx do
-    image = image(ctx.gm)
+    image = uploaded_image(ctx.gm)
     root = Application.fetch_env!(:atlas, Atlas.Storage) |> Keyword.fetch!(:root)
     path = Path.join(root, image.storage_key)
     File.rm!(path)
@@ -194,5 +168,33 @@ defmodule Atlas.Images.CleanupTest do
     config = Application.fetch_env!(:atlas, Oban)
     assert config[:cron][:timezone] == "Etc/UTC"
     assert {"0 0 * * *", Cleanup} in config[:cron][:crontab]
+  end
+
+  test "runs on the maintenance queue and is unique for an hour" do
+    config = Application.fetch_env!(:atlas, Oban)
+    assert config[:queues][:maintenance] == 2
+
+    changes = Cleanup.new(%{}).changes
+    assert changes.queue == "maintenance"
+    assert Atlas.Documents.CheckpointPrune.new(%{}).changes.queue == "maintenance"
+
+    assert {:ok, first} = Oban.insert(Cleanup.new(%{}))
+    assert {:ok, second} = Oban.insert(Cleanup.new(%{}))
+    assert second.id == first.id
+    assert second.conflict?
+  end
+
+  test "logs the candidates, the deleted images and the duration", ctx do
+    kept = uploaded_image(ctx.gm)
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(kept)], ctx.gm)
+    for _ <- 1..2, do: uploaded_image(ctx.gm)
+
+    # The test configuration logs warnings and above only.
+    Logger.put_module_level(Cleanup, :info)
+    on_exit(fn -> Logger.delete_module_level(Cleanup) end)
+
+    log = ExUnit.CaptureLog.capture_log(fn -> assert :ok = Cleanup.perform(%Oban.Job{}) end)
+
+    assert log =~ ~r/Image cleanup: 2 candidates, 2 deleted, \d+ ms/
   end
 end

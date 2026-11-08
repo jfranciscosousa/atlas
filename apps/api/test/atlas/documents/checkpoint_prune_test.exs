@@ -36,30 +36,6 @@ defmodule Atlas.Documents.CheckpointPruneTest do
   defp args(ctx, extra),
     do: Map.merge(%{kind: "session", id: ctx.session.id, section: :prep}, extra)
 
-  defp image(gm) do
-    key = "images/#{Ecto.UUID.generate()}.webp"
-    :ok = Atlas.Storage.put(key, "webp", "image/webp")
-
-    image =
-      Ash.create!(Image, %{storage_key: key, byte_size: 4, width: 1, height: 1}, actor: gm)
-
-    Repo.query!("UPDATE images SET inserted_at = now() - interval '2 days' WHERE id = $1", [
-      Ecto.UUID.dump!(image.id)
-    ])
-
-    on_exit(fn -> Atlas.Storage.delete(key) end)
-    image
-  end
-
-  defp image_block(image) do
-    %{
-      "id" => "image",
-      "type" => "image",
-      "props" => %{"url" => "atlas-image:#{image.id}"},
-      "children" => []
-    }
-  end
-
   defp image_stored?(image),
     do: Ash.get(Image, image.id, authorize?: false, not_found_error?: false) != {:ok, nil}
 
@@ -191,8 +167,8 @@ defmodule Atlas.Documents.CheckpointPruneTest do
   end
 
   test "image cleanup removes an image that only a pruned checkpoint held", ctx do
-    pruned_image = image(ctx.gm)
-    kept_image = image(ctx.gm)
+    pruned_image = uploaded_image(ctx.gm)
+    kept_image = uploaded_image(ctx.gm)
 
     save_section!(
       Atlas.Campaigns.Session,

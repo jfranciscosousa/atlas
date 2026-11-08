@@ -59,6 +59,42 @@ defmodule Atlas.Fixtures do
     }
   end
 
+  @doc """
+  A stored image with a file in test storage. It is two days old, so image cleanup may delete it
+  unless the second argument is `false`.
+  """
+  def uploaded_image(gm, old? \\ true) do
+    key = "images/#{Ecto.UUID.generate()}.webp"
+    :ok = Atlas.Storage.put(key, "webp", "image/webp")
+
+    image =
+      Ash.create!(Atlas.Images.Image, %{storage_key: key, byte_size: 4, width: 1, height: 1},
+        actor: gm
+      )
+
+    if old? do
+      Atlas.Repo.query!(
+        "UPDATE images SET inserted_at = now() - interval '2 days' WHERE id = $1",
+        [
+          Ecto.UUID.dump!(image.id)
+        ]
+      )
+    end
+
+    ExUnit.Callbacks.on_exit(fn -> Atlas.Storage.delete(key) end)
+    image
+  end
+
+  @doc "An image block that points to `image`."
+  def image_block(image, id \\ "image") do
+    %{
+      "id" => id,
+      "type" => "image",
+      "props" => %{"url" => "atlas-image:#{image.id}"},
+      "children" => []
+    }
+  end
+
   @doc "The account registered with `email`."
   def user_by_email(email) do
     require Ash.Query

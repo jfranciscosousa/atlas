@@ -34,14 +34,15 @@ config :ash_oban, pro?: false
 config :atlas, Oban,
   engine: Oban.Engines.Basic,
   notifier: Oban.Notifiers.Postgres,
-  queues: [default: 10],
+  queues: [default: 10, maintenance: 2],
   lifeline: [rescue_after: {2, :hours}],
   pruner: [max_age: {1, :day}],
   repo: Atlas.Repo,
   cron: [
     crontab: [
       {"30 23 * * *", Atlas.Documents.CheckpointPrune},
-      {"0 0 * * *", Atlas.Images.Cleanup}
+      {"0 0 * * *", Atlas.Images.Cleanup},
+      {"0 3 * * 0", Atlas.Images.ReferenceAudit}
     ],
     timezone: "Etc/UTC"
   ]
