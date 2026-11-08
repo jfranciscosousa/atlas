@@ -4,6 +4,7 @@
 
 
 export type AshDate = string;
+export type Binary = string;
 export type UUID = string;
 export type UtcDateTimeUsec = string;
 
@@ -303,6 +304,40 @@ export type SkillAttributesOnlySchema = {
   description: string;
   id: UUID;
   name: string;
+};
+
+
+// RichTextDoc Schema
+export type RichTextDocResourceSchema = {
+  __type: "Resource";
+  __primitiveFields: "checkpointedAt" | "checkpointedRevision" | "editedAt" | "epoch" | "id" | "kind" | "recordId" | "revision" | "section" | "state";
+  checkpointedAt: UtcDateTimeUsec;
+  checkpointedRevision: number;
+  editedAt: UtcDateTimeUsec;
+  epoch: number;
+  id: UUID;
+  kind: string;
+  recordId: UUID;
+  revision: number;
+  section: string;
+  state: Binary;
+};
+
+
+
+export type RichTextDocAttributesOnlySchema = {
+  __type: "Resource";
+  __primitiveFields: "checkpointedAt" | "checkpointedRevision" | "editedAt" | "epoch" | "id" | "kind" | "recordId" | "revision" | "section" | "state";
+  checkpointedAt: UtcDateTimeUsec;
+  checkpointedRevision: number;
+  editedAt: UtcDateTimeUsec;
+  epoch: number;
+  id: UUID;
+  kind: string;
+  recordId: UUID;
+  revision: number;
+  section: string;
+  state: Binary;
 };
 
 
@@ -1428,6 +1463,119 @@ export type SkillFilterInput = {
 
 
 };
+export type RichTextDocFilterInput = {
+  and?: Array<RichTextDocFilterInput>;
+  or?: Array<RichTextDocFilterInput>;
+  not?: Array<RichTextDocFilterInput>;
+
+  checkpointedAt?: {
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  checkpointedRevision?: {
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
+  editedAt?: {
+    eq?: UtcDateTimeUsec;
+    notEq?: UtcDateTimeUsec;
+    in?: Array<UtcDateTimeUsec>;
+    lessThan?: UtcDateTimeUsec;
+    greaterThan?: UtcDateTimeUsec;
+    lessThanOrEqual?: UtcDateTimeUsec;
+    greaterThanOrEqual?: UtcDateTimeUsec;
+  };
+
+  epoch?: {
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
+  id?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  kind?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  recordId?: {
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  revision?: {
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
+  section?: {
+    eq?: string;
+    notEq?: string;
+    in?: Array<string>;
+    lessThan?: string;
+    greaterThan?: string;
+    lessThanOrEqual?: string;
+    greaterThanOrEqual?: string;
+    contains?: string;
+    stringEndsWith?: string;
+    stringStartsWith?: string;
+  };
+
+  state?: {
+    eq?: Binary;
+    notEq?: Binary;
+    in?: Array<Binary>;
+    lessThan?: Binary;
+    greaterThan?: Binary;
+    lessThanOrEqual?: Binary;
+    greaterThanOrEqual?: Binary;
+  };
+
+
+};
 export type ImageFilterInput = {
   and?: Array<ImageFilterInput>;
   or?: Array<ImageFilterInput>;
@@ -1564,6 +1712,9 @@ export type NoteFilterField = (typeof noteFilterFields)[number];
 export const skillFilterFields = ["archivedAt", "bodyJson", "bodyRevision", "bodySchemaVersion", "description", "id", "name"] as const;
 export type SkillFilterField = (typeof skillFilterFields)[number];
 
+export const richTextDocFilterFields = ["checkpointedAt", "checkpointedRevision", "editedAt", "epoch", "id", "kind", "recordId", "revision", "section", "state"] as const;
+export type RichTextDocFilterField = (typeof richTextDocFilterFields)[number];
+
 export const imageFilterFields = ["id"] as const;
 export type ImageFilterField = (typeof imageFilterFields)[number];
 
@@ -1601,6 +1752,9 @@ export type NoteSortField = (typeof noteSortFields)[number];
 
 export const skillSortFields = ["archivedAt", "bodyJson", "bodyRevision", "bodySchemaVersion", "description", "id", "name"] as const;
 export type SkillSortField = (typeof skillSortFields)[number];
+
+export const richTextDocSortFields = ["checkpointedAt", "checkpointedRevision", "editedAt", "epoch", "id", "kind", "recordId", "revision", "section", "state"] as const;
+export type RichTextDocSortField = (typeof richTextDocSortFields)[number];
 
 export const imageSortFields = ["id"] as const;
 export type ImageSortField = (typeof imageSortFields)[number];

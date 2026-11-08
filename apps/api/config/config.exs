@@ -34,11 +34,18 @@ config :ash_oban, pro?: false
 config :atlas, Oban,
   engine: Oban.Engines.Basic,
   notifier: Oban.Notifiers.Postgres,
-  queues: [default: 10],
+  queues: [default: 10, maintenance: 2],
   lifeline: [rescue_after: {2, :hours}],
   pruner: [max_age: {1, :day}],
   repo: Atlas.Repo,
-  cron: [crontab: [{"0 0 * * *", Atlas.Images.Cleanup}], timezone: "Etc/UTC"]
+  cron: [
+    crontab: [
+      {"30 23 * * *", Atlas.Documents.CheckpointPrune},
+      {"0 0 * * *", Atlas.Images.Cleanup},
+      {"0 3 * * 0", Atlas.Images.ReferenceAudit}
+    ],
+    timezone: "Etc/UTC"
+  ]
 
 # These enable behaviors that will become the default in the next major
 # version of Ash. Setting them now opts your application into the new

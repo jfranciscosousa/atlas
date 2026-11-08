@@ -1,72 +1,77 @@
 defmodule Atlas.Images.Cleanup do
-  @moduledoc "Deletes unreferenced images daily. New uploads have a 24-hour grace period."
-  use Oban.Worker, queue: :default, max_attempts: 5
+  @moduledoc """
+  Deletes unreferenced images daily. New uploads have a 24-hour grace period.
+
+  `image_references` lists every image that a rich-text JSON holds. Database triggers keep it
+  current, and a foreign key stops the database from deleting a referenced image.
+  """
+  use Oban.Worker, queue: :maintenance, max_attempts: 5, unique: [period: 3600]
 
   alias Atlas.Repo
-  alias Atlas.RichText
+
+  require Logger
 
   @impl Oban.Worker
   def perform(%Oban.Job{}) do
-    references = references_sql()
+    started = System.monotonic_time(:millisecond)
 
     %{rows: rows} =
       Repo.query!("""
       SELECT id FROM images
       WHERE inserted_at < now() - interval '24 hours'
-        AND NOT EXISTS (#{references})
+        AND NOT EXISTS (SELECT 1 FROM image_references r WHERE r.image_id = images.id)
       """)
 
-    Enum.reduce_while(rows, :ok, fn [id], :ok ->
-      case delete_unused(id, references) do
-        {:ok, _} -> {:cont, :ok}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
+    {result, deleted} =
+      Enum.reduce_while(rows, {:ok, 0}, fn [id], {:ok, deleted} ->
+        case delete_unused(id) do
+          {:ok, :deleted} -> {:cont, {:ok, deleted + 1}}
+          {:ok, :kept} -> {:cont, {:ok, deleted}}
+          {:error, reason} -> {:halt, {{:error, reason}, deleted}}
+        end
+      end)
+
+    Logger.info(
+      "Image cleanup: #{length(rows)} candidates, #{deleted} deleted, " <>
+        "#{System.monotonic_time(:millisecond) - started} ms"
+    )
+
+    result
   end
 
-  defp delete_unused(id, references) do
+  defp delete_unused(id) do
     Repo.transaction(fn ->
-      # Saves hold a shared lock on referenced images until their JSON commits.
+      # A save that adds a reference takes a key-share lock on the image, so it waits for this
+      # lock. The recheck below then sees every committed reference.
       case Repo.query!("SELECT storage_key FROM images WHERE id = $1 FOR UPDATE", [id]).rows do
         [] ->
-          :ok
+          :kept
 
         [[key]] ->
           unused? =
             Repo.query!(
-              "SELECT id FROM images WHERE id = $1 AND NOT EXISTS (#{references})",
+              """
+              SELECT 1 FROM images
+              WHERE id = $1
+                AND NOT EXISTS (SELECT 1 FROM image_references r WHERE r.image_id = images.id)
+              """,
               [id]
             ).num_rows == 1
 
           if unused? do
             # Keep metadata on storage failure so Oban can retry. Delete is idempotent.
             case Atlas.Storage.delete(key) do
-              :ok -> Repo.query!("DELETE FROM images WHERE id = $1", [id])
-              {:error, reason} -> Repo.rollback(reason)
+              :ok ->
+                Repo.query!("DELETE FROM images WHERE id = $1", [id])
+                :deleted
+
+              {:error, reason} ->
+                Repo.rollback(reason)
             end
+          else
+            :kept
           end
       end
     end)
   end
-
-  defp references_sql do
-    Application.fetch_env!(:atlas, :ash_domains)
-    |> Enum.flat_map(&Ash.Domain.Info.resources/1)
-    |> Enum.flat_map(fn resource ->
-      Enum.map(RichText.sections(resource), fn section ->
-        table = quote_identifier(AshPostgres.DataLayer.Info.table(resource))
-        column = quote_identifier(RichText.json_attribute(section))
-
-        """
-        SELECT 1 FROM #{table}
-        WHERE jsonb_path_exists(#{column},
-          '$.** ? (@.type == "image" && @.props.url == $ref)',
-          jsonb_build_object('ref', 'atlas-image:' || images.id::text))
-        """
-      end)
-    end)
-    |> Enum.join(" UNION ALL ")
-  end
-
-  defp quote_identifier(value), do: "\"" <> String.replace(to_string(value), "\"", "\"\"") <> "\""
 end

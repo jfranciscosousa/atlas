@@ -24,6 +24,7 @@ defmodule Atlas.RichText.Collab do
   alias Atlas.Documents.Doc
   alias Atlas.Kinds
   alias Atlas.RichText
+  alias Atlas.RichText.Checkpoints
   alias Atlas.RichText.Collab.Blocks
   alias Atlas.RichText.Document
 
@@ -75,13 +76,27 @@ defmodule Atlas.RichText.Collab do
   end
 
   @doc """
+  Reads the parent record and requires the right to write the section. A section that does not
+  exist and one the actor may not write give the same error.
+  """
+  @spec fetch_editable(t(), struct()) :: {:ok, struct()} | {:error, :forbidden}
+  def fetch_editable(%__MODULE__{} = target, actor) do
+    with {:ok, record} <- fetch(target, actor),
+         true <- can_write?(target, record, actor) do
+      {:ok, record}
+    else
+      _ -> {:error, :forbidden}
+    end
+  end
+
+  @doc """
   Checks access like `authorize/2`, and also returns the epoch of the document. A client keeps the
   first epoch it sees and starts over when a later one differs.
   """
   @spec open(t(), struct()) ::
           {:ok, %{can_write?: boolean(), epoch: pos_integer()}} | {:error, error()}
   def open(%__MODULE__{} = target, actor) do
-    locked(target, fn ->
+    with_lock(target, fn ->
       with {:ok, record} <- fetch(target, actor),
            {:ok, row} <- row(target, record) do
         {:ok, %{can_write?: can_write?(target, record, actor), epoch: row.epoch}}
@@ -95,7 +110,7 @@ defmodule Atlas.RichText.Collab do
   """
   @spec read_state(t(), struct()) :: {:ok, binary() | :reset} | {:error, error()}
   def read_state(%__MODULE__{} = target, actor) do
-    locked(target, fn -> state_of(target, actor, @unloaded) end)
+    with_lock(target, fn -> state_of(target, actor, @unloaded) end)
   end
 
   @doc """
@@ -137,7 +152,7 @@ defmodule Atlas.RichText.Collab do
   def apply_update(target, actor, update, opts \\ [])
 
   def apply_update(%__MODULE__{} = target, actor, update, opts) when is_binary(update) do
-    locked(target, fn -> store_update(target, actor, update, opts, @unloaded) end)
+    with_lock(target, fn -> store_update(target, actor, update, opts, @unloaded) end)
   end
 
   defp store_update(%__MODULE__{}, _actor, update, _opts, _loaded)
@@ -279,7 +294,13 @@ defmodule Atlas.RichText.Collab do
     Ash.can?({record, RichText.save_action(section)}, actor) == true
   end
 
-  defp locked(target, fun) do
+  @doc """
+  Runs `fun` inside a transaction with the section's advisory lock held. Another caller waits
+  for this section, so a read of the stored state and the write that follows cannot interleave
+  with a save or a checkpoint.
+  """
+  @spec with_lock(t(), (-> term())) :: term()
+  def with_lock(%__MODULE__{} = target, fun) do
     result =
       Atlas.Repo.transaction(fn ->
         lock(target)
@@ -372,7 +393,8 @@ defmodule Atlas.RichText.Collab do
         section: Atom.to_string(section),
         state: state,
         revision: revision,
-        epoch: epoch
+        epoch: epoch,
+        edited_at: DateTime.utc_now()
       },
       action: :put,
       authorize?: false
@@ -415,6 +437,7 @@ defmodule Atlas.RichText.Collab do
       {:ok, saved} ->
         saved_revision = Map.fetch!(saved, RichText.revision_attribute(section))
         put(target, state, saved_revision, row.epoch)
+        Checkpoints.schedule(target)
         {:ok, {:changed, saved_revision}}
 
       {:error, %Ash.Error.Forbidden{}} ->
