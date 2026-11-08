@@ -244,6 +244,49 @@ defmodule Atlas.RichText.CheckpointsTest do
     assert second.prep_revision == 2
   end
 
+  test "a restore marks the new revision done, so the sweep stores no copy of the restored text",
+       ctx do
+    save_text!(ctx, "A")
+    {:ok, older} = Checkpoints.create(ctx.target)
+    save_text!(ctx, "B")
+
+    assert {:ok, %{saved: true, revision: 3}} =
+             Checkpoints.restore(
+               ctx.gm,
+               args("session", ctx.session.id, :prep, %{checkpoint_id: older.id})
+             )
+
+    assert [%{revision: 1}, %{revision: 2}] = checkpoints(ctx.target)
+    assert doc(ctx.target).checkpointed_revision == 3
+
+    now = DateTime.utc_now()
+    set_times(ctx.target, DateTime.add(now, -31, :second), DateTime.add(now, -31, :second))
+    assert {:ok, :none} = Checkpoints.sweep(ctx.target, now)
+    assert [%{revision: 1}, %{revision: 2}] = checkpoints(ctx.target)
+
+    save_text!(ctx, "C")
+    set_times(ctx.target, DateTime.add(now, -31, :second), DateTime.add(now, -31, :second))
+    assert {:ok, :created} = Checkpoints.sweep(ctx.target, now)
+    assert [_, _, %{revision: 4}] = checkpoints(ctx.target)
+  end
+
+  test "the forbidden text is the one the web app compares with" do
+    assert Checkpoints.forbidden_message() ==
+             "is not a section that exists and that you may change"
+  end
+
+  test "a restore of a missing checkpoint names the missing checkpoint", ctx do
+    save_text!(ctx, "A")
+
+    assert {:error, "has no such checkpoint"} =
+             Checkpoints.restore(
+               ctx.gm,
+               args("session", ctx.session.id, :prep, %{checkpoint_id: Ecto.UUID.generate()})
+             )
+
+    assert text(Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm), :prep) == "A"
+  end
+
   test "a restore with a stale expected revision changes nothing", ctx do
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("First")], ctx.gm)
     {:ok, checkpoint} = Checkpoints.create(ctx.target)
@@ -279,7 +322,7 @@ defmodule Atlas.RichText.CheckpointsTest do
             args("session", ctx.session.id, :prep, %{checkpoint_id: checkpoint.id})
           )
         ] do
-      assert {:error, "is not a section that exists and that you may change"} = result
+      assert {:error, Checkpoints.forbidden_message()} == result
     end
   end
 

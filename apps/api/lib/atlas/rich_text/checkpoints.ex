@@ -8,6 +8,7 @@ defmodule Atlas.RichText.Checkpoints do
   the history. Only a person who may write the section may list, read or restore its history.
   """
   require Ash.Query
+  require Logger
 
   alias Atlas.Audience
   alias Atlas.Documents.{Checkpoint, Doc}
@@ -18,6 +19,12 @@ defmodule Atlas.RichText.Checkpoints do
   @idle_seconds 30
   @editing_seconds 300
   @preview_length 200
+
+  # The web app compares a history error with this exact text. See `isForbidden` in the web app.
+  @forbidden "is not a section that exists and that you may change"
+
+  @doc "The error text for a person who may not change the section, or a section that is missing."
+  def forbidden_message, do: @forbidden
 
   @doc "Seconds without an edit before a checkpoint."
   def idle_seconds, do: @idle_seconds
@@ -81,6 +88,8 @@ defmodule Atlas.RichText.Checkpoints do
                {:ok, checkpoint} <- find_checkpoint(target, args.checkpoint_id),
                {:ok, _} <- create_locked(target, record, DateTime.utc_now()),
                {:ok, saved} <- save(record, target.section, checkpoint, actor) do
+            mark_restored(target, saved)
+
             {:ok,
              %{
                saved: true,
@@ -100,6 +109,9 @@ defmodule Atlas.RichText.Checkpoints do
           {:error, "the section changed since you read it: list the checkpoints again"}
 
         {:error, {:rejected, message}} when is_binary(message) ->
+          {:error, message}
+
+        {:error, message} when is_binary(message) ->
           {:error, message}
 
         _ ->
@@ -170,18 +182,30 @@ defmodule Atlas.RichText.Checkpoints do
       section: Atom.to_string(target.section)
     }
 
-    args
-    |> Atlas.Documents.CheckpointJob.new(
-      schedule_in: delay,
-      unique: [
-        period: @idle_seconds,
-        keys: [:kind, :id, :section],
-        states: [:available, :scheduled]
-      ]
-    )
-    |> Oban.insert()
+    job =
+      args
+      |> Atlas.Documents.CheckpointJob.new(
+        schedule_in: delay,
+        unique: [
+          period: @idle_seconds,
+          keys: [:kind, :id, :section],
+          states: [:available, :scheduled]
+        ]
+      )
 
-    :ok
+    # A save must never fail because the scheduler did.
+    case Oban.insert(job) do
+      {:ok, _job} ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning(
+          "Could not schedule a checkpoint for #{target.kind}:#{target.id}:#{target.section}: " <>
+            inspect(reason)
+        )
+
+        :ok
+    end
   end
 
   defp target(args) do
@@ -198,7 +222,7 @@ defmodule Atlas.RichText.Checkpoints do
     end
   end
 
-  defp forbidden, do: "is not a section that exists and that you may change"
+  defp forbidden, do: @forbidden
 
   defp current?(_target, _record, nil), do: :ok
 
@@ -316,6 +340,14 @@ defmodule Atlas.RichText.Checkpoints do
     case read_checkpoints(target, 1) do
       [%Checkpoint{json: newest}] -> newest == json
       [] -> false
+    end
+  end
+
+  # The restored text already sits in history, so the sweep must not store a copy of it.
+  defp mark_restored(target, saved) do
+    case get_doc(target) do
+      nil -> :ok
+      doc -> mark_checkpointed(doc, revision(saved, target.section), DateTime.utc_now())
     end
   end
 

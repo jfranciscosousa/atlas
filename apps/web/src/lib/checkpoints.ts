@@ -45,9 +45,13 @@ export function parseCheckpointVersion(data: Raw): CheckpointVersion {
   };
 }
 
+/** `Atlas.RichText.Checkpoints.forbidden_message/0` must send this exact text. */
+export const FORBIDDEN_MESSAGE =
+  "is not a section that exists and that you may change";
+
 /** The server gives the same error to a person who may not change the section. */
 export const isForbidden = (message: string | undefined) =>
-  !!message && /may change/.test(message);
+  message === FORBIDDEN_MESSAGE;
 
 export const previewText = (preview: string) =>
   preview.trim() || "(Empty text)";

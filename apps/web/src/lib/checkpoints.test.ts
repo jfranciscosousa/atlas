@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  FORBIDDEN_MESSAGE,
   isForbidden,
   parseCheckpointList,
   parseCheckpointVersion,
@@ -70,10 +71,13 @@ test("parseCheckpointVersion keeps the blocks for the read-only preview", () => 
 });
 
 test("isForbidden detects the error for a person who may not edit the section", () => {
+  // The server test for `Checkpoints.forbidden_message/0` pins the same text.
   assert.equal(
-    isForbidden("is not a section that exists and that you may change"),
-    true
+    FORBIDDEN_MESSAGE,
+    "is not a section that exists and that you may change"
   );
+  assert.equal(isForbidden(FORBIDDEN_MESSAGE), true);
+  assert.equal(isForbidden("a section that you may change"), false);
   assert.equal(isForbidden("Could not load the history."), false);
   assert.equal(isForbidden(undefined), false);
 });

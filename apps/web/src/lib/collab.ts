@@ -12,6 +12,9 @@ import { connectSocket } from "./collab-socket";
 /** The Yjs root BlockNote edits. The server projects the same root to JSON. */
 export const FRAGMENT = "document-store";
 
+const SAVE_TIMEOUT_MS = 10_000;
+const UNSAVED_MESSAGE = "Your latest edits are not saved yet. Try again.";
+
 export type CollabNotice =
   | { kind: "revoked" } // access ended
   | { kind: "unavailable" } // the server could not open the text
@@ -25,6 +28,8 @@ export type Collab = {
   provider: PhoenixChannelProvider;
   /** True while edits made offline have not reached the server. */
   hasUnsyncedEdits: () => boolean;
+  /** Resolves when the server has acknowledged every local edit. Rejects on failure or timeout. */
+  whenSaved: (timeoutMs?: number) => Promise<void>;
   destroy: () => void;
 };
 
@@ -54,7 +59,11 @@ export function openDocument(
   let ended = false;
   // The server names this person in the join reply. Their other tabs must not show as "also here".
   let selfKey: string | undefined;
-  const saves = createSaveTracker(handlers.onSaveState);
+  const saveListeners = new Set<(state: SaveState) => void>();
+  const saves = createSaveTracker(state => {
+    handlers.onSaveState(state);
+    saveListeners.forEach(listener => listener(state));
+  });
 
   // Yjs calls update listeners in the order they were added. The provider sends an unthrottled
   // update from its own listener, so this one must come first: the push must cover its own edit.
@@ -150,6 +159,25 @@ export function openDocument(
     doc,
     provider,
     hasUnsyncedEdits: () => unsynced,
+    whenSaved: (timeoutMs = SAVE_TIMEOUT_MS) =>
+      new Promise<void>((resolve, reject) => {
+        const settle = (state: SaveState) => {
+          if (state === "idle" || state === "saved") return done(resolve);
+          if (state === "failed")
+            return done(() => reject(new Error(UNSAVED_MESSAGE)));
+        };
+        const timer = setTimeout(
+          () => done(() => reject(new Error(UNSAVED_MESSAGE))),
+          timeoutMs
+        );
+        const done = (finish: () => void) => {
+          clearTimeout(timer);
+          saveListeners.delete(settle);
+          finish();
+        };
+        saveListeners.add(settle);
+        settle(saves.state());
+      }),
     destroy: () => {
       provider.awareness.destroy();
       provider.destroy();

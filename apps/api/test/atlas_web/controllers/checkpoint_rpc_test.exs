@@ -166,11 +166,22 @@ defmodule AtlasWeb.CheckpointRpcTest do
       assert %{"success" => false, "errors" => [%{"message" => message}]} =
                app(who, action, "session", ctx.session.id, "prep", extra)
 
-      assert message =~ "may change"
+      assert message == Checkpoints.forbidden_message()
     end
 
     saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm_user)
     assert text(saved, :prep) == "Now"
+  end
+
+  test "restoring a missing checkpoint names the missing checkpoint", ctx do
+    save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("Now")], ctx.gm_user)
+
+    assert %{"success" => false, "errors" => [%{"message" => message}]} =
+             app(ctx.gm, "restore_checkpoint", "session", ctx.session.id, "prep", %{
+               checkpointId: Ecto.UUID.generate()
+             })
+
+    assert message == "has no such checkpoint"
   end
 
   test "a player who may edit a section lists and reads its history", ctx do

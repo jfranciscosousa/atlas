@@ -115,6 +115,8 @@ export function HistoryPanel({
   const [selected, setSelected] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   const [restored, setRestored] = useState(false);
+  // Errors that happen before the restore call: unsaved edits, or a failed read of the revision.
+  const [failure, setFailure] = useState<string>();
 
   const list = history.data;
   const checkpoint = list?.checkpoints.find(item => item.id === selected);
@@ -123,20 +125,31 @@ export function HistoryPanel({
     setSelected(id);
     setConfirming(false);
     setRestored(false);
+    setFailure(undefined);
     restore.reset();
   };
 
   const confirm = async () => {
     if (!checkpoint || !list) return;
+    setFailure(undefined);
+    let called = false;
     try {
-      await onRestore(() =>
-        restore.mutateAsync({
+      await onRestore(async () => {
+        // The editor has sent its local edits by now, so the revision includes them.
+        const current = await history.refetch();
+        if (!current.data) throw current.error;
+        called = true;
+        return restore.mutateAsync({
           checkpointId: checkpoint.id,
-          expectedRevision: list.revision,
-        })
-      );
-    } catch {
-      // The mutation state shows the error.
+          expectedRevision: current.data.revision,
+        });
+      });
+    } catch (error) {
+      // The mutation state shows a failed restore call. Other errors show here.
+      if (!called)
+        setFailure(
+          error instanceof Error ? error.message : "Could not restore."
+        );
       return;
     }
     setConfirming(false);
@@ -223,9 +236,11 @@ export function HistoryPanel({
                 Restored. The text now shows this version.
               </p>
             )}
-            {restore.isError && (
+            {(failure || restore.isError) && (
               <Alert id="history-restore-error" variant="destructive">
-                <AlertDescription>{restore.error.message}</AlertDescription>
+                <AlertDescription>
+                  {failure ?? restore.error?.message}
+                </AlertDescription>
               </Alert>
             )}
             {confirming ? (

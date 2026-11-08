@@ -163,6 +163,11 @@ export default function RichTextEditor({
   const { resolvedTheme } = useTheme();
   const meta = () => queryClient.getDefaultOptions().mutations?.meta;
   const ref = `${kindName(parent.kind)}:${parent.id}:${section}`;
+  const address: SectionAddress = {
+    kind: kindName(parent.kind),
+    id: parent.id,
+    section,
+  };
   const audience = audienceOf(kindName(parent.kind), section, audienceState);
   const target = useSearchTarget();
   // A search hit that points into this section.
@@ -317,6 +322,8 @@ export default function RichTextEditor({
   const writing = canWrite && !readOnly;
 
   const restoreVersion = async (restore: () => Promise<unknown>) => {
+    // A restore replaces the server text. Local edits must reach the server first, or they vanish.
+    await collabRef.current?.whenSaved();
     restoringRef.current = true;
     try {
       await restore();
@@ -466,13 +473,7 @@ export default function RichTextEditor({
       )}
       {writing && (
         <HistoryPanel
-          address={
-            {
-              kind: kindName(parent.kind),
-              id: parent.id,
-              section,
-            } as SectionAddress
-          }
+          address={address}
           label={label}
           open={historyOpen}
           onOpenChange={setHistoryOpen}

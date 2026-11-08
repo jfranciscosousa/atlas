@@ -183,7 +183,8 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     assert {:error, "has no such checkpoint"} =
              Checkpoints.read(ctx.gm, args(ctx, %{checkpoint_id: old.id}))
 
-    assert {:error, _} = Checkpoints.restore(ctx.gm, args(ctx, %{checkpoint_id: old.id}))
+    assert {:error, "has no such checkpoint"} =
+             Checkpoints.restore(ctx.gm, args(ctx, %{checkpoint_id: old.id}))
 
     saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm)
     assert PlainText.render(saved.prep_json) == "Current"
