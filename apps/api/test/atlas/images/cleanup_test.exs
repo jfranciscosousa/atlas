@@ -118,6 +118,31 @@ defmodule Atlas.Images.CleanupTest do
     refute file?(image)
   end
 
+  test "one run sorts many images: checkpoint images stay, the rest go", ctx do
+    nested = image(ctx.gm)
+    top = image(ctx.gm)
+    unused = for _ <- 1..5, do: image(ctx.gm)
+
+    wrapper = %{
+      "id" => "wrapper",
+      "type" => "paragraph",
+      "props" => %{},
+      "children" => [block(nested)]
+    }
+
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [wrapper, block(top)], ctx.gm)
+
+    target = elem(Collab.parse("note:#{ctx.note.id}:body"), 1)
+    assert {:ok, _checkpoint} = Checkpoints.create(target)
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
+
+    assert :ok = Cleanup.perform(%Oban.Job{})
+
+    assert stored?(nested)
+    assert stored?(top)
+    for image <- unused, do: refute(stored?(image))
+  end
+
   test "missing objects do not prevent metadata cleanup", ctx do
     image = image(ctx.gm)
     assert :ok = Atlas.Storage.delete(image.storage_key)

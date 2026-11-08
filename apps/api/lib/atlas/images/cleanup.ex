@@ -5,26 +5,43 @@ defmodule Atlas.Images.Cleanup do
   alias Atlas.Repo
   alias Atlas.RichText
 
+  # A checkpoint made while the run is open may not show in the first query. The recheck covers
+  # this window. The margin is larger than any save transaction.
+  @recheck_margin "1 hour"
+
   @impl Oban.Worker
   def perform(%Oban.Job{}) do
-    references = references_sql()
+    live = live_references_sql()
 
+    %{rows: [[cutoff]]} =
+      Repo.query!("SELECT (clock_timestamp() AT TIME ZONE 'utc') - interval '#{@recheck_margin}'")
+
+    # One scan of the checkpoints finds every image they hold. A per-image scan would read the
+    # whole table once for each image.
     %{rows: rows} =
       Repo.query!("""
+      WITH checkpoint_images AS MATERIALIZED (
+        SELECT DISTINCT url #>> '{}' AS ref
+        FROM rich_text_checkpoints c
+        CROSS JOIN LATERAL jsonb_path_query(c.json, '$.** ? (@.type == "image").props.url') AS url
+      )
       SELECT id FROM images
       WHERE inserted_at < now() - interval '24 hours'
-        AND NOT EXISTS (#{references})
+        AND NOT EXISTS (#{live})
+        AND NOT EXISTS (
+          SELECT 1 FROM checkpoint_images WHERE ref = 'atlas-image:' || images.id::text
+        )
       """)
 
     Enum.reduce_while(rows, :ok, fn [id], :ok ->
-      case delete_unused(id, references) do
+      case delete_unused(id, live, cutoff) do
         {:ok, _} -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
   end
 
-  defp delete_unused(id, references) do
+  defp delete_unused(id, live, cutoff) do
     Repo.transaction(fn ->
       # Saves hold a shared lock on referenced images until their JSON commits.
       case Repo.query!("SELECT storage_key FROM images WHERE id = $1 FOR UPDATE", [id]).rows do
@@ -34,8 +51,13 @@ defmodule Atlas.Images.Cleanup do
         [[key]] ->
           unused? =
             Repo.query!(
-              "SELECT id FROM images WHERE id = $1 AND NOT EXISTS (#{references})",
-              [id]
+              """
+              SELECT id FROM images
+              WHERE id = $1
+                AND NOT EXISTS (#{live})
+                AND NOT EXISTS (#{recent_checkpoints_sql()})
+              """,
+              [id, cutoff]
             ).num_rows == 1
 
           if unused? do
@@ -49,33 +71,34 @@ defmodule Atlas.Images.Cleanup do
     end)
   end
 
-  defp references_sql do
-    live =
-      Application.fetch_env!(:atlas, :ash_domains)
-      |> Enum.flat_map(&Ash.Domain.Info.resources/1)
-      |> Enum.flat_map(fn resource ->
-        Enum.map(RichText.sections(resource), fn section ->
-          table = quote_identifier(AshPostgres.DataLayer.Info.table(resource))
-          column = quote_identifier(RichText.json_attribute(section))
+  defp live_references_sql do
+    Application.fetch_env!(:atlas, :ash_domains)
+    |> Enum.flat_map(&Ash.Domain.Info.resources/1)
+    |> Enum.flat_map(fn resource ->
+      Enum.map(RichText.sections(resource), fn section ->
+        table = quote_identifier(AshPostgres.DataLayer.Info.table(resource))
+        column = quote_identifier(RichText.json_attribute(section))
 
-          """
-          SELECT 1 FROM #{table}
-          WHERE jsonb_path_exists(#{column},
-            '$.** ? (@.type == "image" && @.props.url == $ref)',
-            jsonb_build_object('ref', 'atlas-image:' || images.id::text))
-          """
-        end)
+        """
+        SELECT 1 FROM #{table}
+        WHERE jsonb_path_exists(#{column},
+          '$.** ? (@.type == "image" && @.props.url == $ref)',
+          jsonb_build_object('ref', 'atlas-image:' || images.id::text))
+        """
       end)
+    end)
+    |> Enum.join(" UNION ALL ")
+  end
 
-    # A restore must be able to bring back an image that only an old checkpoint still holds.
-    checkpoints = """
-    SELECT 1 FROM rich_text_checkpoints
-    WHERE jsonb_path_exists(json,
-      '$.** ? (@.type == "image" && @.props.url == $ref)',
-      jsonb_build_object('ref', 'atlas-image:' || images.id::text))
+  # Only checkpoints newer than the cutoff: the date test runs before the JSON test.
+  defp recent_checkpoints_sql do
     """
-
-    Enum.join(live ++ [checkpoints], " UNION ALL ")
+    SELECT 1 FROM rich_text_checkpoints
+    WHERE inserted_at >= $2
+      AND jsonb_path_exists(json,
+        '$.** ? (@.type == "image" && @.props.url == $ref)',
+        jsonb_build_object('ref', 'atlas-image:' || images.id::text))
+    """
   end
 
   defp quote_identifier(value), do: "\"" <> String.replace(to_string(value), "\"", "\"\"") <> "\""
