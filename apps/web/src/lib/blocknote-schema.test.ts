@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { getDocument } from "@blocknote/server-util/dom";
 import { ServerBlockNoteEditor } from "@blocknote/server-util";
 import {
   BlockNoteSchema,
@@ -24,7 +25,7 @@ const schema = BlockNoteSchema.create({
     }),
   },
 });
-const editor = ServerBlockNoteEditor.create({ schema });
+const editor = ServerBlockNoteEditor.create({ schema }, getDocument());
 const id = "11111111-1111-1111-1111-111111111111";
 
 test("pasted Markdown and HTML Atlas links become mentions without storing labels", async () => {

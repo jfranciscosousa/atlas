@@ -1,9 +1,9 @@
 {
   "name": "atlas",
   "private": true,
-  "packageManager": "pnpm@12.14.0",
+  "packageManager": "pnpm@12.18.0",
   "engines": {
-    "node": ">=22.18.0"
+    "node": ">=26.13.0"
   },
   "scripts": {
     "dev": "scripts/dev",
@@ -24,7 +24,7 @@
     "apps/web/**/*.{ts,tsx,js,jsx,json,jsonc,md,css}": "pnpm --filter @atlas/web exec oxfmt --config .oxfmtrc.jsonc --no-error-on-unmatched-pattern"
   },
   "devDependencies": {
-    "concurrently": "^10.0.6",
+    "concurrently": "^10.0.7",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.0"
   }

@@ -3,6 +3,7 @@ import * as Y from "yjs";
 //   node scripts/export-yjs-fixtures.mts ../api/test/support/fixtures/blocknote_yjs.json
 // Run it again after a BlockNote upgrade and check the API tests.
 import { writeFileSync } from "node:fs";
+import { getDocument } from "@blocknote/server-util/dom";
 import { ServerBlockNoteEditor } from "@blocknote/server-util";
 import {
   BlockNoteSchema,
@@ -24,7 +25,7 @@ const schema = BlockNoteSchema.create({
 });
 
 const FRAGMENT = "document-store";
-const editor = ServerBlockNoteEditor.create({ schema });
+const editor = ServerBlockNoteEditor.create({ schema }, getDocument());
 const text = (t: string, styles = {}) => ({ type: "text", text: t, styles });
 const cell = (t: string, props = {}) => ({
   type: "tableCell",
