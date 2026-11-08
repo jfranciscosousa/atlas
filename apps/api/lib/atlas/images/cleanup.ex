@@ -16,18 +16,21 @@ defmodule Atlas.Images.Cleanup do
     %{rows: [[cutoff]]} =
       Repo.query!("SELECT (clock_timestamp() AT TIME ZONE 'utc') - interval '#{@recheck_margin}'")
 
-    # One scan of the checkpoints finds every image they hold. A per-image scan would read the
-    # whole table once for each image.
+    # One scan of the checkpoints and of the live sections finds every image they hold. A
+    # per-image scan would read each table once for each image.
     %{rows: rows} =
       Repo.query!("""
       WITH checkpoint_images AS MATERIALIZED (
-        SELECT DISTINCT url #>> '{}' AS ref
-        FROM rich_text_checkpoints c
-        CROSS JOIN LATERAL jsonb_path_query(c.json, '$.** ? (@.type == "image").props.url') AS url
+        #{image_refs_sql("rich_text_checkpoints", "json")}
+      ),
+      live_images AS MATERIALIZED (
+        #{live_image_refs_sql()}
       )
       SELECT id FROM images
       WHERE inserted_at < now() - interval '24 hours'
-        AND NOT EXISTS (#{live})
+        AND NOT EXISTS (
+          SELECT 1 FROM live_images WHERE ref = 'atlas-image:' || images.id::text
+        )
         AND NOT EXISTS (
           SELECT 1 FROM checkpoint_images WHERE ref = 'atlas-image:' || images.id::text
         )
@@ -71,23 +74,43 @@ defmodule Atlas.Images.Cleanup do
     end)
   end
 
+  defp image_refs_sql(table, column) do
+    """
+    SELECT DISTINCT url #>> '{}' AS ref
+    FROM #{table}
+    CROSS JOIN LATERAL jsonb_path_query(#{column}, '$.** ? (@.type == "image").props.url') AS url
+    """
+  end
+
+  defp live_image_refs_sql do
+    live_sections()
+    |> Enum.map(fn {table, column} -> image_refs_sql(table, column) end)
+    |> Enum.join(" UNION ALL ")
+  end
+
+  # Per-image check. The recheck runs under the row lock, so it must stay exact for one image.
   defp live_references_sql do
+    live_sections()
+    |> Enum.map(fn {table, column} ->
+      """
+      SELECT 1 FROM #{table}
+      WHERE jsonb_path_exists(#{column},
+        '$.** ? (@.type == "image" && @.props.url == $ref)',
+        jsonb_build_object('ref', 'atlas-image:' || images.id::text))
+      """
+    end)
+    |> Enum.join(" UNION ALL ")
+  end
+
+  defp live_sections do
     Application.fetch_env!(:atlas, :ash_domains)
     |> Enum.flat_map(&Ash.Domain.Info.resources/1)
     |> Enum.flat_map(fn resource ->
       Enum.map(RichText.sections(resource), fn section ->
-        table = quote_identifier(AshPostgres.DataLayer.Info.table(resource))
-        column = quote_identifier(RichText.json_attribute(section))
-
-        """
-        SELECT 1 FROM #{table}
-        WHERE jsonb_path_exists(#{column},
-          '$.** ? (@.type == "image" && @.props.url == $ref)',
-          jsonb_build_object('ref', 'atlas-image:' || images.id::text))
-        """
+        {quote_identifier(AshPostgres.DataLayer.Info.table(resource)),
+         quote_identifier(RichText.json_attribute(section))}
       end)
     end)
-    |> Enum.join(" UNION ALL ")
   end
 
   # Only checkpoints newer than the cutoff: the date test runs before the JSON test.

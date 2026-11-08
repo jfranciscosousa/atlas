@@ -143,6 +143,31 @@ defmodule Atlas.Images.CleanupTest do
     for image <- unused, do: refute(stored?(image))
   end
 
+  test "one run keeps images held by live sections of several resources and deletes the rest",
+       ctx do
+    in_note = image(ctx.gm)
+    in_log = image(ctx.gm)
+    in_prep = image(ctx.gm)
+    unused = for _ <- 1..3, do: image(ctx.gm)
+
+    nested = [Map.put(paragraph("Parent"), "children", [block(in_note)])]
+    save_section!(Atlas.Content.Note, ctx.note.id, :body, nested, ctx.gm)
+    save_section!(Atlas.Campaigns.Session, ctx.session.id, :log, [block(in_log)], ctx.gm)
+    save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [block(in_prep)], ctx.gm)
+
+    assert :ok = Cleanup.perform(%Oban.Job{})
+
+    for image <- [in_note, in_log, in_prep] do
+      assert stored?(image)
+      assert file?(image)
+    end
+
+    for image <- unused do
+      refute stored?(image)
+      refute file?(image)
+    end
+  end
+
   test "missing objects do not prevent metadata cleanup", ctx do
     image = image(ctx.gm)
     assert :ok = Atlas.Storage.delete(image.storage_key)
