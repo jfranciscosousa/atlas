@@ -9,6 +9,7 @@ defmodule AtlasWeb.Router do
     plug :fetch_session
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :sign_in_with_remember_me
     plug :load_from_session
     plug :set_actor, :user
   end

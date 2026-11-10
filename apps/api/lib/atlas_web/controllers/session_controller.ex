@@ -10,7 +10,11 @@ defmodule AtlasWeb.SessionController do
     with %{id: id} <- conn.assigns[:current_user],
          do: AtlasWeb.Endpoint.broadcast("rich_text_socket:#{id}", "disconnect", %{})
 
-    conn = AshAuthentication.Phoenix.Controller.clear_session(conn, :atlas)
+    conn =
+      conn
+      |> AshAuthentication.Phoenix.Controller.clear_session(:atlas)
+      |> AshAuthentication.Strategy.RememberMe.Plug.Helpers.delete_all_remember_me_cookies(:atlas)
+
     Plug.CSRFProtection.delete_csrf_token()
     respond(conn, nil)
   end

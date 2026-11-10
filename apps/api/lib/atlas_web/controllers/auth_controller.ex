@@ -14,6 +14,13 @@ defmodule AtlasWeb.AuthController do
     AtlasWeb.SessionController.delete(conn, %{})
   end
 
+  def success(conn, {:password, :sign_in}, user, _token) do
+    conn
+    |> forget_unless_remembered(user)
+    |> store_in_session(user)
+    |> AtlasWeb.SessionController.respond(user)
+  end
+
   def success(conn, _activity, user, _token) do
     conn
     |> store_in_session(user)
@@ -67,6 +74,16 @@ defmodule AtlasWeb.AuthController do
     |> put_status(status)
     |> put_resp_header("cache-control", "no-store")
     |> json(%{error: message, fields: fields})
+  end
+
+  # A sign-in without "remember me" must not leave an older remember-me cookie behind.
+  # That cookie would restore the earlier session after this one expires.
+  defp forget_unless_remembered(conn, user) do
+    if Map.get(user.__metadata__, :remember_me) do
+      conn
+    else
+      RememberMe.Plug.Helpers.delete_all_remember_me_cookies(conn, :atlas)
+    end
   end
 
   defp validation_fields(%AshAuthentication.Errors.AuthenticationFailed{caused_by: reason}),

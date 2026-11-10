@@ -373,6 +373,84 @@ defmodule AtlasWeb.AuthControllerTest do
     assert %{"user" => %{"email" => "new@example.com"}} = json_response(signed_in, 200)
   end
 
+  describe "session lifetime" do
+    @day 24 * 60 * 60
+
+    test "a session cookie lasts one day", %{conn: conn} do
+      signed_in = sign_in(conn, remember_me: false)
+
+      assert signed_in.resp_cookies["_atlas_key"].max_age == @day
+      refute Map.get(signed_in.resp_cookies, "remember_me", %{max_age: 0}).max_age > 0
+    end
+
+    test "remember me keeps the person signed in for 30 days", %{conn: conn} do
+      signed_in = sign_in(conn, remember_me: true)
+      id = json_response(signed_in, 200)["user"]["id"]
+
+      assert %{max_age: max_age, http_only: true, same_site: "Lax"} =
+               signed_in.resp_cookies["remember_me"]
+
+      assert max_age == 30 * @day
+
+      expired =
+        signed_in |> recycle() |> delete_req_cookie("_atlas_key") |> get(~p"/api/session")
+
+      assert %{"user" => %{"id" => ^id}} = json_response(expired, 200)
+      assert get_session(expired, :user_token)
+    end
+
+    test "an expired session without remember me stays signed out", %{conn: conn} do
+      signed_in = sign_in(conn, remember_me: false)
+
+      expired =
+        signed_in |> recycle() |> delete_req_cookie("_atlas_key") |> get(~p"/api/session")
+
+      assert %{"user" => nil} = json_response(expired, 200)
+    end
+
+    test "signing out revokes the remember-me cookie", %{conn: conn} do
+      signed_in = sign_in(conn, remember_me: true)
+      remember_me = signed_in.resp_cookies["remember_me"].value
+
+      signed_out = signed_in |> recycle() |> delete(~p"/api/session")
+      assert signed_out.resp_cookies["remember_me"].max_age == 0
+
+      replayed =
+        conn
+        |> put_req_header("cookie", "remember_me=" <> remember_me)
+        |> get(~p"/api/session")
+
+      assert %{"user" => nil} = json_response(replayed, 200)
+    end
+
+    test "signing in without remember me drops an older remember-me cookie", %{conn: conn} do
+      remembered = sign_in(conn, remember_me: true)
+
+      signed_in =
+        remembered
+        |> recycle()
+        |> delete_req_cookie("_atlas_key")
+        |> post(~p"/auth/user/password/sign_in",
+          user: %{email: "new@example.com", password: @password, remember_me: false}
+        )
+
+      assert signed_in.resp_cookies["remember_me"].max_age == 0
+    end
+  end
+
+  defp sign_in(conn, remember_me: remember_me) do
+    registered = register_confirmed(conn)
+    assert registered.status == 200
+
+    registered
+    |> recycle()
+    |> delete(~p"/api/session")
+    |> recycle()
+    |> post(~p"/auth/user/password/sign_in",
+      user: %{email: "new@example.com", password: @password, remember_me: remember_me}
+    )
+  end
+
   defp email_token(subject, path) do
     assert_receive {:email, %Swoosh.Email{subject: ^subject, html_body: body}}
     [_, token] = Regex.run(~r{href="http://localhost:3000/#{path}/([^"]+)"}, body)

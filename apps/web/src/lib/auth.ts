@@ -28,7 +28,7 @@ export async function sessionRequest(
   path: string,
   options: {
     method?: string;
-    user?: Record<string, string>;
+    user?: Record<string, string | boolean>;
     queryClient?: QueryClient;
   } = {}
 ): Promise<Session> {

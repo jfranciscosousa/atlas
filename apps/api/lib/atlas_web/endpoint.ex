@@ -6,6 +6,8 @@ defmodule AtlasWeb.Endpoint do
     key: "_atlas_key",
     signing_salt: "Emd3hwBg",
     same_site: "Lax",
+    # Matches the one-day session token. "Remember me" restores a longer session.
+    max_age: 24 * 60 * 60,
     secure: Application.compile_env(:atlas, :secure_cookies, false)
   ]
 

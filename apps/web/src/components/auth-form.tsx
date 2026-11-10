@@ -7,6 +7,7 @@ import type { AuthField } from "../lib/auth";
 
 import { Input } from "./ui/input";
 import { Field, FieldLabel, FieldDescription, FieldError } from "./ui/field";
+import { Checkbox } from "./ui/checkbox";
 import { Button, buttonVariants } from "./ui/button";
 import { Alert, AlertDescription } from "./ui/alert";
 import { authRedirect, consumeAuthRedirect } from "../lib/redirect";
@@ -55,6 +56,7 @@ export function AuthForm(props: AuthFormProps) {
   const router = useRouter();
   const navigate = useNavigate();
   const [complete, setComplete] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
   const [serverErrors, setServerErrors] = useState<
     Partial<Record<AuthField, string>>
@@ -143,7 +145,7 @@ export function AuthForm(props: AuthFormProps) {
       setError("");
       setServerErrors({});
       try {
-        const user: Record<string, string> =
+        const user: Record<string, string | boolean> =
           props.mode === "reset-password"
             ? {
                 password: value.password,
@@ -154,7 +156,11 @@ export function AuthForm(props: AuthFormProps) {
               ? { email: value.email }
               : registering
                 ? value
-                : { email: value.email, password: value.password };
+                : {
+                    email: value.email,
+                    password: value.password,
+                    remember_me: rememberMe,
+                  };
         const session = await sessionRequest(copy.endpoint, {
           method: "POST",
           queryClient,
@@ -278,6 +284,19 @@ export function AuthForm(props: AuthFormProps) {
             }}
           </form.Field>
         ))}
+        {mode === "sign-in" && (
+          <Field orientation="horizontal">
+            <Checkbox
+              id="remember_me"
+              name="remember_me"
+              checked={rememberMe}
+              onCheckedChange={checked => setRememberMe(checked)}
+            />
+            <FieldLabel htmlFor="remember_me">
+              Keep me signed in for 30 days
+            </FieldLabel>
+          </Field>
+        )}
         {settingPassword && (
           <FieldDescription>
             Use at least 8 characters for your password.
