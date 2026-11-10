@@ -13,10 +13,12 @@ import {
 } from "./ui/breadcrumb";
 
 // `campaignId` links the crumb to that campaign's page. `list` links it to that campaign's list.
+// `session` links it to that session's page.
 type Crumb = {
   label: string;
   to?: "/campaigns" | "/skills";
   campaignId?: string;
+  session?: { campaignId: string; sessionId: string };
   list?: {
     campaignId: string;
     kind: "notes" | "sessions" | "characters" | "entries";
@@ -79,6 +81,18 @@ export function PageHeader({
                         <Link
                           to={LIST_PATHS[crumb.list.kind]}
                           params={{ campaignId: crumb.list.campaignId }}
+                        />
+                      }
+                    >
+                      {crumb.label}
+                    </BreadcrumbLink>
+                  ) : crumb.session ? (
+                    <BreadcrumbLink
+                      className="truncate max-sm:py-1.5"
+                      render={
+                        <Link
+                          to="/campaigns/$campaignId/sessions/$sessionId"
+                          params={crumb.session}
                         />
                       }
                     >

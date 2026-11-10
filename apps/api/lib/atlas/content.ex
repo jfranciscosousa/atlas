@@ -16,6 +16,7 @@ defmodule Atlas.Content do
       rpc_action :archive_note, :archive
       rpc_action :restore_note, :restore
       rpc_action :set_note_visibility, :set_visibility
+      rpc_action :set_note_session, :set_session
     end
 
     resource Atlas.Content.Skill do
@@ -56,7 +57,7 @@ defmodule Atlas.Content do
 
     tool :create_note, Atlas.Content.Note, :create,
       description:
-        "Create an empty note in a campaign. It starts visible to you and the GM. Use edit_blocks for the body."
+        "Create an empty note in a campaign. It starts visible to you and the GM. Use edit_blocks for the body. Give session_id to make it a session note: a note of one session, kept out of the lists of notes. Only the GM may."
 
     tool :rename_note, Atlas.Content.Note, :rename, description: "Change the title of a note."
 
@@ -69,15 +70,19 @@ defmodule Atlas.Content do
       description:
         "Set who reads a note: only_me (the owner alone), me_and_gm (the owner and the GM), character (also the player of the linked character, give character_id), or everyone (every member). A wider level publishes the body to more people at once: read the body first, and widen it only when the user asked you to."
 
-    tool :list_notes, Atlas.Content.Note, :list,
-      select: [:id, :title, :visibility],
-      load: [:character_name],
+    tool :set_note_session, Atlas.Content.Note, :set_session,
       description:
-        "List the active notes of a campaign that you can read, who may read each, and the linked character."
+        "Make a note a session note of one session (give session_id), move it to another session, or free it (session_id null). A session note stays out of the lists of notes. Only the GM may, and only for a note that the GM owns. Its visibility does not change."
+
+    tool :list_notes, Atlas.Content.Note, :list,
+      select: [:id, :title, :visibility, :session_id],
+      load: [:character_name, :session_number],
+      description:
+        "List the active notes of a campaign that you can read, who may read each, and the linked character. Session notes are left out. Set session_id to list the notes of one session, or include_session_notes to list them with the others."
 
     tool :get_note, Atlas.Content.Note, :describe,
       description:
-        "Read a note: its title, state and body as blocks (see edit_blocks), with the revision and the audience of the body (body_audience). #{Atlas.Mcp.Guide.audience_reminder()}"
+        "Read a note: its title, state, session (session_id, session_number) and body as blocks (see edit_blocks), with the revision and the audience of the body (body_audience). #{Atlas.Mcp.Guide.audience_reminder()}"
 
     tool :list_skills, Atlas.Content.Skill, :list,
       select: [:id, :name, :description],

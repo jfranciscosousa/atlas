@@ -64,6 +64,7 @@ defmodule AtlasWeb.Router do
         :archive_note,
         :restore_note,
         :set_note_visibility,
+        :set_note_session,
         :create_skill,
         :update_skill,
         :archive_skill,

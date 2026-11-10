@@ -23,6 +23,7 @@ import {
   EmptyTitle,
 } from "../components/ui/empty";
 import { Button, buttonVariants } from "../components/ui/button";
+import { Badge } from "../components/ui/badge";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { PageHeader } from "../components/page-header";
 import {
@@ -35,11 +36,20 @@ export const Route = createFileRoute(
   "/_authenticated/campaigns/$campaignId_/notes/"
 )({
   // Optional, so links to the active view need no search.
-  validateSearch: (search: Record<string, unknown>): { archived?: true } =>
-    search.archived === true || search.archived === "true"
-      ? { archived: true }
-      : {},
-  loaderDeps: ({ search }) => ({ archived: search.archived ?? false }),
+  validateSearch: (
+    search: Record<string, unknown>
+  ): { archived?: true; sessionNotes?: true } => ({
+    ...(search.archived === true || search.archived === "true"
+      ? { archived: true as const }
+      : {}),
+    ...(search.sessionNotes === true || search.sessionNotes === "true"
+      ? { sessionNotes: true as const }
+      : {}),
+  }),
+  loaderDeps: ({ search }) => ({
+    archived: search.archived ?? false,
+    sessionNotes: search.sessionNotes ?? false,
+  }),
   // A kept route would not show notes created or edited since it loaded.
   gcTime: 0,
   staleTime: 0,
@@ -53,7 +63,11 @@ export const Route = createFileRoute(
           charactersQueryOptions(params.campaignId)
         ),
         context.queryClient.fetchQuery({
-          ...notesQueryOptions(params.campaignId, deps.archived),
+          ...notesQueryOptions(
+            params.campaignId,
+            deps.archived,
+            deps.sessionNotes
+          ),
           staleTime: 0,
         }),
       ]);
@@ -66,9 +80,9 @@ export const Route = createFileRoute(
 
 function NotesPage() {
   const { campaignId } = Route.useParams();
-  const { archived = false } = Route.useSearch();
+  const { archived = false, sessionNotes = false } = Route.useSearch();
   const campaign = useCampaign(campaignId).data;
-  const notes = useNotesList(campaignId, archived).data;
+  const notes = useNotesList(campaignId, archived, sessionNotes).data;
   const archiveNote = useNoteArchive(campaignId);
   const restoreNote = useNoteRestore(campaignId);
   const archive = archived ? restoreNote : archiveNote;
@@ -93,10 +107,25 @@ function NotesPage() {
               id="notes-archived-toggle"
               to="/campaigns/$campaignId/notes"
               params={{ campaignId }}
-              search={archived ? {} : { archived: true }}
+              search={{
+                ...(archived ? {} : { archived: true as const }),
+                ...(sessionNotes ? { sessionNotes: true as const } : {}),
+              }}
               className={buttonVariants({ variant: "outline" })}
             >
               {archived ? "Back to notes" : "Archived"}
+            </Link>
+            <Link
+              id="notes-session-notes-toggle"
+              to="/campaigns/$campaignId/notes"
+              params={{ campaignId }}
+              search={{
+                ...(archived ? { archived: true as const } : {}),
+                ...(sessionNotes ? {} : { sessionNotes: true as const }),
+              }}
+              className={buttonVariants({ variant: "outline" })}
+            >
+              {sessionNotes ? "Hide session notes" : "Show session notes"}
             </Link>
             {!archived && notes.length > 0 && (
               <NewNoteButton campaignId={campaignId} />
@@ -164,6 +193,11 @@ function NotesPage() {
                     <span className="hidden text-sm text-muted-foreground sm:inline">
                       {note.ownerName}
                     </span>
+                  )}
+                  {note.sessionNumber != null && (
+                    <Badge variant="outline" className="justify-self-start">
+                      Session {note.sessionNumber}
+                    </Badge>
                   )}
                   <span className="justify-self-start">
                     <NoteVisibilityBadge

@@ -2505,6 +2505,7 @@ export type CreateNoteInput = {
   title: string;
   visibility?: "character" | "everyone" | "me_and_gm" | "only_me";
   characterId?: UUID | null;
+  sessionId?: UUID | null;
 };
 
 export type CreateNoteFields = UnifiedFieldSelection<NoteResourceSchema>[];
@@ -2578,6 +2579,8 @@ export async function validateCreateNote(
 export type ListNotesInput = {
   campaignId: UUID;
   archived?: boolean;
+  sessionId?: UUID | null;
+  includeSessionNotes?: boolean;
 };
 
 export type ListNotesFields = UnifiedFieldSelection<NoteResourceSchema>[];
@@ -2853,6 +2856,82 @@ export async function validateRestoreNote(
     action: "restore_note",
     ...(config.tenant !== undefined && { tenant: config.tenant }),
     identity: config.identity
+  };
+
+  return executeValidationRpcRequest<ValidationResult>(
+    payload,
+    config
+  );
+}
+
+
+export type SetNoteSessionInput = {
+  sessionId?: UUID | null;
+};
+
+export type SetNoteSessionFields = UnifiedFieldSelection<NoteResourceSchema>[];
+
+export type InferSetNoteSessionResult<
+  Fields extends SetNoteSessionFields | undefined,
+> = InferResult<NoteResourceSchema, Fields>;
+
+export type SetNoteSessionResult<Fields extends SetNoteSessionFields | undefined = undefined> = | { success: true; data: InferSetNoteSessionResult<Fields>; }
+| { success: false; errors: AshRpcError[]; }
+
+;
+
+/**
+ * Update an existing Note
+ *
+ * @ashActionType :update
+ */
+export async function setNoteSession<Fields extends SetNoteSessionFields | undefined = undefined>(
+  config: {
+  tenant?: string;
+  identity: UUID;
+  input?: SetNoteSessionInput;
+  fields?: Fields;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<SetNoteSessionResult<Fields extends undefined ? [] : Fields>> {
+  const payload = {
+    action: "set_note_session",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    identity: config.identity,
+    input: config.input,
+    ...(config.fields !== undefined && { fields: config.fields })
+  };
+
+  return executeActionRpcRequest<SetNoteSessionResult<Fields extends undefined ? [] : Fields>>(
+    payload,
+    config
+  );
+}
+
+
+/**
+ * Validate: Update an existing Note
+ *
+ * @ashActionType :update
+ * @validation true
+ */
+export async function validateSetNoteSession(
+  config: {
+  tenant?: string;
+  identity: UUID | string;
+  input?: SetNoteSessionInput;
+  headers?: Record<string, string>;
+  fetchOptions?: RequestInit;
+  customFetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+}
+): Promise<ValidationResult> {
+  const payload = {
+    action: "set_note_session",
+    ...(config.tenant !== undefined && { tenant: config.tenant }),
+    identity: config.identity,
+    input: config.input
   };
 
   return executeValidationRpcRequest<ValidationResult>(

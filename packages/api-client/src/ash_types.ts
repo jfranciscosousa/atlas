@@ -245,7 +245,7 @@ export type EntryAttributesOnlySchema = {
 // Note Schema
 export type NoteResourceSchema = {
   __type: "Resource";
-  __primitiveFields: "archivedAt" | "bodyJson" | "bodyRevision" | "bodySchemaVersion" | "campaignId" | "characterId" | "characterName" | "id" | "isOwner" | "ownerName" | "title" | "visibility";
+  __primitiveFields: "archivedAt" | "bodyJson" | "bodyRevision" | "bodySchemaVersion" | "campaignId" | "characterId" | "characterName" | "id" | "isOwner" | "ownerName" | "sessionId" | "sessionNumber" | "title" | "visibility";
   archivedAt: UtcDateTimeUsec | null;
   bodyJson: Array<Record<string, unknown>>;
   bodyRevision: number;
@@ -256,17 +256,20 @@ export type NoteResourceSchema = {
   id: UUID;
   isOwner: boolean | null;
   ownerName: string | null;
+  sessionId: UUID | null;
+  sessionNumber: number | null;
   title: string;
   visibility: "character" | "everyone" | "me_and_gm" | "only_me";
   campaign: { __type: "Relationship"; __resource: CampaignResourceSchema; };
   character: { __type: "Relationship"; __resource: CharacterResourceSchema | null; };
+  session: { __type: "Relationship"; __resource: SessionResourceSchema | null; };
 };
 
 
 
 export type NoteAttributesOnlySchema = {
   __type: "Resource";
-  __primitiveFields: "archivedAt" | "bodyJson" | "bodyRevision" | "bodySchemaVersion" | "campaignId" | "characterId" | "id" | "title" | "visibility";
+  __primitiveFields: "archivedAt" | "bodyJson" | "bodyRevision" | "bodySchemaVersion" | "campaignId" | "characterId" | "id" | "sessionId" | "title" | "visibility";
   archivedAt: UtcDateTimeUsec | null;
   bodyJson: Array<Record<string, unknown>>;
   bodyRevision: number;
@@ -274,6 +277,7 @@ export type NoteAttributesOnlySchema = {
   campaignId: UUID;
   characterId: UUID | null;
   id: UUID;
+  sessionId: UUID | null;
   title: string;
   visibility: "character" | "everyone" | "me_and_gm" | "only_me";
 };
@@ -1351,6 +1355,28 @@ export type NoteFilterInput = {
     stringStartsWith?: string;
   };
 
+  sessionId?: {
+    isNil?: boolean;
+    eq?: UUID;
+    notEq?: UUID;
+    in?: Array<UUID>;
+    lessThan?: UUID;
+    greaterThan?: UUID;
+    lessThanOrEqual?: UUID;
+    greaterThanOrEqual?: UUID;
+  };
+
+  sessionNumber?: {
+    isNil?: boolean;
+    eq?: number;
+    notEq?: number;
+    in?: Array<number>;
+    lessThan?: number;
+    greaterThan?: number;
+    lessThanOrEqual?: number;
+    greaterThanOrEqual?: number;
+  };
+
   title?: {
     eq?: string;
     notEq?: string;
@@ -1377,6 +1403,8 @@ export type NoteFilterInput = {
   campaign?: CampaignFilterInput;
 
   character?: CharacterFilterInput;
+
+  session?: SessionFilterInput;
 
 };
 export type SkillFilterInput = {
@@ -1706,7 +1734,7 @@ export type SessionFilterField = (typeof sessionFilterFields)[number];
 export const entryFilterFields = ["archivedAt", "campaignId", "descriptionJson", "descriptionRevision", "descriptionSchemaVersion", "editedAt", "hidden", "id", "insertedAt", "isGm", "kind", "lastSessionNumber", "name", "secretNotesJson", "secretNotesRevision", "secretNotesSchemaVersion", "shown", "campaign"] as const;
 export type EntryFilterField = (typeof entryFilterFields)[number];
 
-export const noteFilterFields = ["archivedAt", "bodyJson", "bodyRevision", "bodySchemaVersion", "campaignId", "characterId", "characterName", "id", "isOwner", "ownerName", "title", "visibility", "campaign", "character"] as const;
+export const noteFilterFields = ["archivedAt", "bodyJson", "bodyRevision", "bodySchemaVersion", "campaignId", "characterId", "characterName", "id", "isOwner", "ownerName", "sessionId", "sessionNumber", "title", "visibility", "campaign", "character", "session"] as const;
 export type NoteFilterField = (typeof noteFilterFields)[number];
 
 export const skillFilterFields = ["archivedAt", "bodyJson", "bodyRevision", "bodySchemaVersion", "description", "id", "name"] as const;
@@ -1747,7 +1775,7 @@ export type SessionSortField = (typeof sessionSortFields)[number];
 export const entrySortFields = ["archivedAt", "campaignId", "descriptionJson", "descriptionRevision", "descriptionSchemaVersion", "editedAt", "hidden", "id", "insertedAt", "isGm", "kind", "lastSessionNumber", "name", "secretNotesJson", "secretNotesRevision", "secretNotesSchemaVersion", "shown"] as const;
 export type EntrySortField = (typeof entrySortFields)[number];
 
-export const noteSortFields = ["archivedAt", "bodyJson", "bodyRevision", "bodySchemaVersion", "campaignId", "characterId", "characterName", "id", "isOwner", "ownerName", "title", "visibility"] as const;
+export const noteSortFields = ["archivedAt", "bodyJson", "bodyRevision", "bodySchemaVersion", "campaignId", "characterId", "characterName", "id", "isOwner", "ownerName", "sessionId", "sessionNumber", "title", "visibility"] as const;
 export type NoteSortField = (typeof noteSortFields)[number];
 
 export const skillSortFields = ["archivedAt", "bodyJson", "bodyRevision", "bodySchemaVersion", "description", "id", "name"] as const;

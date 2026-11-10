@@ -10,6 +10,7 @@ import {
 } from "../hooks/use-sessions";
 import { useTabState } from "../hooks/use-search-target";
 import { playerLogsQueryOptions } from "../hooks/use-player-logs";
+import { sessionNotesQueryOptions, useSessionNotes } from "../hooks/use-notes";
 import { campaignQueryOptions, useCampaign } from "../hooks/use-campaigns";
 import {
   Tabs,
@@ -21,6 +22,7 @@ import { Input } from "../components/ui/input";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { SessionStatusBadge } from "../components/session-status-badge";
+import { SessionNotes } from "../components/session-notes";
 import { SessionLogDraft } from "../components/session-log-draft";
 import { getEditor, loadEditor } from "../components/rich-text-editor-loader";
 import { PlayerLogs } from "../components/player-logs";
@@ -45,6 +47,10 @@ export const Route = createFileRoute(
         }),
         context.queryClient.fetchQuery({
           ...playerLogsQueryOptions(params.sessionId),
+          staleTime: 0,
+        }),
+        context.queryClient.fetchQuery({
+          ...sessionNotesQueryOptions(params.campaignId, params.sessionId),
           staleTime: 0,
         }),
       ]);
@@ -77,6 +83,8 @@ function SessionPage() {
   const campaign = useCampaign(campaignId).data;
   const session = useSession(sessionId).data;
   const details = useSessionDetails(campaignId, sessionId);
+  // A player sees the tab only when the GM shared a note for this session.
+  const hasNotes = useSessionNotes(campaignId, sessionId).data.length > 0;
   const [title, setTitle] = useState(session.title ?? "");
   const RichTextEditor = getEditor();
   const [tab, setTab] = useTabState(
@@ -194,6 +202,14 @@ function SessionPage() {
           )}
           <TabsTrigger value="log">Log</TabsTrigger>
           <TabsTrigger value="player-logs">Player logs</TabsTrigger>
+          {(campaign.isGm || hasNotes) && (
+            <TabsTrigger value="notes">
+              {campaign.isGm && (
+                <LockIcon aria-hidden="true" className="size-3.5" />
+              )}
+              Notes
+            </TabsTrigger>
+          )}
         </TabsList>
         {campaign.isGm && (
           <TabsContent value="prep" keepMounted>
@@ -228,6 +244,15 @@ function SessionPage() {
         <TabsContent value="player-logs" keepMounted>
           <PlayerLogs sessionId={session.id} isGm={!!campaign.isGm} />
         </TabsContent>
+        {(campaign.isGm || hasNotes) && (
+          <TabsContent value="notes">
+            <SessionNotes
+              campaignId={campaignId}
+              sessionId={session.id}
+              isGm={!!campaign.isGm}
+            />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );

@@ -13,6 +13,10 @@ defmodule Atlas.Content.Note do
   The owner or the GM changes the visibility and may link a character. The GM never reads a
   player's `:only_me` note. Archiving removes a note from the default list only: whoever read it
   before still reads it.
+
+  A note may belong to a session (a session note). Only the GM creates one or links a note to a
+  session, and only a note that the GM owns. The lists leave session notes out unless they ask for
+  one session or for all session notes. The visibility rules do not change.
   """
   use Ash.Resource,
     otp_app: :atlas,
@@ -29,6 +33,7 @@ defmodule Atlas.Content.Note do
 
     custom_indexes do
       index [:campaign_id, :updated_at, :id]
+      index [:session_id]
     end
   end
 
@@ -46,9 +51,16 @@ defmodule Atlas.Content.Note do
     read :list do
       argument :campaign_id, :uuid, allow_nil?: false
       argument :archived, :boolean, default: false, allow_nil?: false
+      # The notes of one session. Without it, the list leaves session notes out.
+      argument :session_id, :uuid
+      # Adds the notes of every session to a list that is not limited to one session.
+      argument :include_session_notes, :boolean, default: false, allow_nil?: false
 
       filter expr(
-               campaign_id == ^arg(:campaign_id) and not is_nil(archived_at) == ^arg(:archived)
+               campaign_id == ^arg(:campaign_id) and not is_nil(archived_at) == ^arg(:archived) and
+                 ((not is_nil(^arg(:session_id)) and session_id == ^arg(:session_id)) or
+                    (is_nil(^arg(:session_id)) and
+                       (^arg(:include_session_notes) or is_nil(session_id))))
              )
 
       prepare build(sort: [updated_at: :desc, id: :desc])
@@ -56,9 +68,10 @@ defmodule Atlas.Content.Note do
 
     create :create do
       primary? true
-      accept [:campaign_id, :title, :visibility, :character_id]
+      accept [:campaign_id, :title, :visibility, :character_id, :session_id]
       change relate_actor(:owner)
       validate Atlas.Content.Note.CheckCharacter
+      validate Atlas.Content.Note.CheckSession
     end
 
     update :rename do
@@ -81,13 +94,28 @@ defmodule Atlas.Content.Note do
       validate Atlas.Content.Note.CheckCharacter
     end
 
+    # Links the note to a session, moves it to another, or frees it with a `nil` session.
+    update :set_session do
+      require_atomic? false
+      accept [:session_id]
+      validate Atlas.Content.Note.CheckSession
+    end
+
     # Plain text for a language model, as the actor may read it. Used by the MCP tools.
     action :describe, :map do
       argument :id, :uuid, allow_nil?: false
 
       run {Atlas.Mcp.Describe,
-           fields: [:id, :title, :visibility, :character_name, :archived_at],
-           load: [:character_name],
+           fields: [
+             :id,
+             :title,
+             :visibility,
+             :character_name,
+             :session_id,
+             :session_number,
+             :archived_at
+           ],
+           load: [:character_name, :session_number],
            sections: [:body]}
     end
   end
@@ -120,7 +148,7 @@ defmodule Atlas.Content.Note do
       authorize_if always()
     end
 
-    policy action([:rename, :archive, :restore, :set_visibility]) do
+    policy action([:rename, :archive, :restore, :set_visibility, :set_session]) do
       authorize_if expr(owner_id == ^actor(:id))
       authorize_if expr(visibility != :only_me and exists(campaign, gm_id == ^actor(:id)))
     end
@@ -175,6 +203,12 @@ defmodule Atlas.Content.Note do
       public? true
     end
 
+    # A session note belongs to one session and stays out of the lists of notes.
+    belongs_to :session, Atlas.Campaigns.Session do
+      attribute_writable? true
+      public? true
+    end
+
     belongs_to :owner, Atlas.Accounts.User do
       allow_nil? false
       attribute_writable? false
@@ -182,6 +216,7 @@ defmodule Atlas.Content.Note do
   end
 
   calculations do
+    calculate :session_number, :integer, expr(session.number), public?: true
     calculate :is_owner, :boolean, expr(owner_id == ^actor(:id)), public?: true
     calculate :owner_name, :string, expr(owner.display_name), public?: true
     calculate :character_name, :string, expr(character.name), public?: true

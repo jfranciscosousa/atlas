@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
+import { sessionsQueryOptions } from "../hooks/use-sessions";
 import { noteQueryOptions, useNote, useNoteRename } from "../hooks/use-notes";
 import { charactersQueryOptions } from "../hooks/use-characters";
 import { campaignQueryOptions, useCampaign } from "../hooks/use-campaigns";
 import { Input } from "../components/ui/input";
 import { buttonVariants } from "../components/ui/button";
+import { Badge } from "../components/ui/badge";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { getEditor, loadEditor } from "../components/rich-text-editor-loader";
 import { PageHeader } from "../components/page-header";
@@ -13,6 +15,7 @@ import {
   NoteVisibilityBadge,
   NoteVisibilityMenu,
 } from "../components/note-visibility";
+import { NoteSessionSelect } from "../components/note-session";
 
 export const Route = createFileRoute(
   "/_authenticated/campaigns/$campaignId_/notes/$noteId"
@@ -23,12 +26,15 @@ export const Route = createFileRoute(
   loader: async ({ context, params }) => {
     const editor = loadEditor();
     try {
-      const [, , note] = await Promise.all([
+      const [, , , note] = await Promise.all([
         context.queryClient.ensureQueryData(
           campaignQueryOptions(params.campaignId)
         ),
         context.queryClient.ensureQueryData(
           charactersQueryOptions(params.campaignId)
+        ),
+        context.queryClient.ensureQueryData(
+          sessionsQueryOptions(params.campaignId)
         ),
         context.queryClient.fetchQuery({
           ...noteQueryOptions(params.noteId),
@@ -65,6 +71,8 @@ function NotePage() {
   const RichTextEditor = getEditor();
   // Other members edit a shared body but cannot rename, share, or archive the note.
   const canManage = campaign.isGm || note.isOwner;
+  // Only the GM links their own note to a session.
+  const canMove = campaign.isGm && note.isOwner;
 
   const commitTitle = () => {
     const next = title.trim();
@@ -78,7 +86,23 @@ function NotePage() {
         crumbs={[
           { label: "Campaigns", to: "/campaigns" },
           { label: campaign.name, campaignId },
-          { label: "Notes", list: { campaignId, kind: "notes" } },
+          ...(note.sessionId
+            ? [
+                {
+                  label: "Sessions",
+                  list: { campaignId, kind: "sessions" as const },
+                },
+                {
+                  label: `Session ${note.sessionNumber}`,
+                  session: { campaignId, sessionId: note.sessionId },
+                },
+              ]
+            : [
+                {
+                  label: "Notes",
+                  list: { campaignId, kind: "notes" as const },
+                },
+              ]),
           { label: note.title },
         ]}
         title={note.title}
@@ -87,6 +111,9 @@ function NotePage() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            {note.sessionNumber != null && (
+              <Badge variant="outline">Session {note.sessionNumber}</Badge>
+            )}
             <NoteVisibilityBadge
               visibility={note.visibility}
               characterName={note.characterName}
@@ -123,6 +150,13 @@ function NotePage() {
             </Alert>
           )}
         </div>
+      )}
+      {canMove && (
+        <NoteSessionSelect
+          campaignId={campaignId}
+          noteId={note.id}
+          sessionId={note.sessionId}
+        />
       )}
       {/* The key gives each note its own editor; BlockNote reads its content only once. */}
       <RichTextEditor

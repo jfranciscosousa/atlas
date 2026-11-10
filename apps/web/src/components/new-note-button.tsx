@@ -10,15 +10,18 @@ import { useNoteCreate } from "../hooks/use-notes";
 export function NewNoteButton({
   campaignId,
   characterId,
+  sessionId,
   children = "New note",
 }: {
   campaignId: string;
   /** Links the new note to a character and shares it with that character's player. */
   characterId?: string;
+  /** Makes the new note a session note. It stays private to the GM until shared. */
+  sessionId?: string;
   children?: string;
 }) {
   const navigate = useNavigate();
-  const create = useNoteCreate(campaignId, characterId);
+  const create = useNoteCreate(campaignId, { characterId, sessionId });
   // Stays set until the note page is open, so the list never shows between create and navigate.
   const [busy, setBusy] = useState(false);
 
@@ -40,7 +43,13 @@ export function NewNoteButton({
   return (
     <div className="flex flex-col items-end gap-2">
       <Button
-        id={characterId ? `note-new-${characterId}` : "note-new"}
+        id={
+          characterId
+            ? `note-new-${characterId}`
+            : sessionId
+              ? `note-new-session-${sessionId}`
+              : "note-new"
+        }
         isLoading={busy}
         disabled={busy}
         onClick={() => void createAndOpen()}
