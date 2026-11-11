@@ -7,7 +7,7 @@ import { isEntryKind } from "../lib/entry-kinds";
 import { useMentionEntries } from "../hooks/use-mentions";
 
 const CHIP =
-  "rounded-md bg-primary/10 px-1 py-0.5 font-medium text-primary! no-underline!";
+  "text-primary! decoration-primary/30! decoration-1! underline-offset-[3px]! transition-colors hover:decoration-primary!";
 
 /** An inline @ link to a character, session, note or world entry. It shows the current name. */
 export function MentionChip({ kind, id }: { kind: MentionKind; id: string }) {
@@ -25,9 +25,7 @@ export function MentionChip({ kind, id }: { kind: MentionKind; id: string }) {
     );
   if (mention.status !== "found" || !campaignId)
     return (
-      <span className="rounded-md bg-muted px-1 py-0.5 text-muted-foreground italic">
-        {mention.label}
-      </span>
+      <span className="text-muted-foreground italic">{mention.label}</span>
     );
 
   const text = `@${mention.label}`;
