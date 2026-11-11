@@ -45,7 +45,7 @@ defmodule Atlas.Content.NoteSurfaceCoverageTest do
     restore_note: @mcp_app,
     set_note_visibility: @mcp_app,
     set_note_session:
-      "session_note_test.exs: only the GM creates a session note or links one through MCP"
+      "session_note_test.exs: MCP refuses session changes by players and changes to player-owned notes"
   }
 
   @relationships %{

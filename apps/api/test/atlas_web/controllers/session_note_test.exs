@@ -208,6 +208,149 @@ defmodule AtlasWeb.SessionNoteTest do
        })}
     end
 
+    test "MCP advertises a required, nullable session UUID", ctx do
+      response =
+        build_conn()
+        |> put_req_header("authorization", "Bearer " <> ctx.gm_token)
+        |> put_req_header("accept", "application/json, text/event-stream")
+        |> post("/mcp", %{jsonrpc: "2.0", id: 1, method: "tools/list"})
+        |> json_response(200)
+
+      tool = Enum.find(response["result"]["tools"], &(&1["name"] == "set_note_session"))
+      input = tool["inputSchema"]["properties"]["input"]
+      assert "session_id" in input["required"]
+      assert %{"anyOf" => alternatives} = input["properties"]["session_id"]
+      assert %{"type" => "null"} in alternatives
+      assert %{"type" => "string", "format" => "uuid"} in alternatives
+    end
+
+    test "MCP attaches, moves and detaches a private note without changing its text", ctx do
+      %{"data" => %{"id" => id}} = create(ctx.gm, ctx, %{visibility: "only_me"})
+
+      AtlasWeb.McpHelpers.ok!(ctx.gm_token, "edit_blocks", %{
+        input: %{
+          kind: "note",
+          id: id,
+          section: "body",
+          operations: [%{op: "insert", blocks: [%{type: "paragraph", content: "GM secret"}]}]
+        }
+      })
+
+      original = Ash.get!(Atlas.Content.Note, id, actor: ctx.gm_user)
+      second = create_session(ctx.gm, ctx.campaign_id)
+
+      for session_id <- [ctx.session_id, second, nil, nil] do
+        response =
+          build_conn()
+          |> put_req_header("authorization", "Bearer " <> ctx.gm_token)
+          |> put_req_header("accept", "application/json, text/event-stream")
+          |> put_req_header("content-type", "application/json")
+          |> post(
+            "/mcp",
+            Jason.encode!(%{
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: %{
+                name: "set_note_session",
+                arguments: %{id: id, input: %{session_id: session_id}}
+              }
+            })
+          )
+          |> json_response(200)
+
+        assert %{"isError" => false, "content" => [%{"text" => text}]} = response["result"]
+        result = Jason.decode!(text)
+
+        assert result["session_id"] == session_id
+        assert result["visibility"] == "only_me"
+
+        stored = Ash.get!(Atlas.Content.Note, id, actor: ctx.gm_user)
+        assert stored.session_id == session_id
+
+        for field <- [
+              :body_json,
+              :body_revision,
+              :body_schema_version,
+              :visibility,
+              :title,
+              :owner_id
+            ] do
+          assert Map.fetch!(stored, field) == Map.fetch!(original, field)
+        end
+
+        read = AtlasWeb.McpHelpers.ok!(ctx.gm_token, "get_note", %{input: %{id: id}})
+        assert read["session_id"] == session_id
+
+        assert %{"success" => true, "data" => %{"sessionId" => ^session_id}} =
+                 rpc(ctx.gm, "get_note", %{getBy: %{id: id}, fields: @fields})
+
+        assert [%{"id" => ^id}] =
+                 list(ctx.gm, ctx, if(session_id, do: %{sessionId: session_id}, else: %{}))
+
+        assert {true, _} =
+                 AtlasWeb.McpHelpers.call(ctx.ann_token, "get_note", %{input: %{id: id}})
+
+        refute readable?(ctx.ann, id)
+        assert [] = list(ctx.ann, ctx, %{includeSessionNotes: true})
+
+        assert [] =
+                 AtlasWeb.McpHelpers.ok!(ctx.ann_token, "list_notes", %{
+                   input: %{campaign_id: ctx.campaign_id, include_session_notes: true}
+                 })
+      end
+    end
+
+    test "MCP refuses session changes by players and changes to player-owned notes", ctx do
+      %{"data" => %{"id" => private}} =
+        create(ctx.gm, ctx, %{sessionId: ctx.session_id, visibility: "only_me"})
+
+      %{"data" => %{"id" => shared}} =
+        create(ctx.gm, ctx, %{sessionId: ctx.session_id, visibility: "everyone"})
+
+      %{"data" => %{"id" => player_note}} = create(ctx.ann, ctx)
+      second = create_session(ctx.gm, ctx.campaign_id)
+
+      for id <- [private, shared, player_note], session_id <- [second, nil] do
+        assert {true, _} =
+                 AtlasWeb.McpHelpers.call(ctx.ann_token, "set_note_session", %{
+                   id: id,
+                   input: %{session_id: session_id}
+                 })
+      end
+
+      for session_id <- [second, nil] do
+        assert {true, _} =
+                 AtlasWeb.McpHelpers.call(ctx.gm_token, "set_note_session", %{
+                   id: player_note,
+                   input: %{session_id: session_id}
+                 })
+      end
+
+      assert Ash.get!(Atlas.Content.Note, private, actor: ctx.gm_user).session_id ==
+               ctx.session_id
+
+      assert Ash.get!(Atlas.Content.Note, shared, actor: ctx.gm_user).session_id == ctx.session_id
+      assert Ash.get!(Atlas.Content.Note, player_note, actor: ctx.ann_user).session_id == nil
+    end
+
+    test "MCP rejects omitted session input instead of reporting an unchanged success", ctx do
+      %{"data" => %{"id" => id}} = create(ctx.gm, ctx, %{sessionId: ctx.session_id})
+
+      for arguments <- [%{id: id}, %{id: id, input: %{}}] do
+        assert {true, _} = AtlasWeb.McpHelpers.call(ctx.gm_token, "set_note_session", arguments)
+      end
+
+      assert %{"success" => false} =
+               rpc(ctx.gm, "set_note_session", %{
+                 identity: id,
+                 input: %{},
+                 fields: @fields
+               })
+
+      assert Ash.get!(Atlas.Content.Note, id, actor: ctx.gm_user).session_id == ctx.session_id
+    end
+
     test "MCP and the app list and read session notes the same way", ctx do
       %{"data" => %{"id" => linked}} = create(ctx.gm, ctx, %{sessionId: ctx.session_id})
       %{"data" => %{"id" => free}} = create(ctx.gm, ctx, %{title: "Free"})

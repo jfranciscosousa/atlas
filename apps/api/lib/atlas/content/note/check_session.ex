@@ -2,8 +2,7 @@ defmodule Atlas.Content.Note.CheckSession do
   @moduledoc """
   A session note links to a session of its own campaign. Only the GM links a note, and only a
   note that the GM owns. A player's note never moves into a session, where its owner could not
-  find it in the lists. Clearing the link needs no check here: the policy of the action decides
-  who may.
+  find it in the lists. Moving or clearing the link also requires the GM who owns the note.
   """
   use Ash.Resource.Validation
 
@@ -17,6 +16,16 @@ defmodule Atlas.Content.Note.CheckSession do
     owner_id = changeset.data.owner_id || actor.id
 
     cond do
+      changeset.action.name == :set_session and
+        not Map.has_key?(changeset.params, "session_id") and
+          not Map.has_key?(changeset.params, :session_id) ->
+        {:error, field: :session_id, message: "Give a session ID, or null to free the note."}
+
+      changeset.action.name == :set_session and
+          (owner_id != actor.id or not gm?(actor, campaign_id)) ->
+        {:error,
+         field: :session_id, message: "Only the GM changes the session of their own note."}
+
       is_nil(session_id) ->
         :ok
 
@@ -28,6 +37,13 @@ defmodule Atlas.Content.Note.CheckSession do
 
       true ->
         {:error, field: :session_id, message: "Choose a session of this campaign."}
+    end
+  end
+
+  defp gm?(actor, campaign_id) do
+    case Ash.get(Campaign, campaign_id, actor: actor) do
+      {:ok, %Campaign{gm_id: gm_id}} -> gm_id == actor.id
+      _ -> false
     end
   end
 

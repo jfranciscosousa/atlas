@@ -72,7 +72,7 @@ defmodule Atlas.Content do
 
     tool :set_note_session, Atlas.Content.Note, :set_session,
       description:
-        "Make a note a session note of one session (give session_id), move it to another session, or free it (session_id null). A session note stays out of the lists of notes. Only the GM may, and only for a note that the GM owns. Its visibility does not change."
+        "Make a note a session note of one session (give session_id), move it to another session, or free it (session_id null). You must include session_id; omitting it is an error. A session note stays out of the lists of notes. Only the GM may, and only for a note that the GM owns. Its visibility does not change."
 
     tool :list_notes, Atlas.Content.Note, :list,
       select: [:id, :title, :visibility, :session_id],
