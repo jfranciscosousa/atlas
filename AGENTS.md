@@ -15,6 +15,11 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
   Historical files from `FRONTEND_ASSET_DIR` are available only under `/assets`, never as SPA HTML.
 - Preserve same-origin cookie authentication and CSRF protection.
 
+## Languages and runtimes
+
+- Use only JavaScript (TypeScript) and Elixir. Avoid every other programming language and runtime.
+- Do not add Python, Ruby, Go, or any other language or runtime for code, tests, or tooling.
+
 ## Package manager
 
 - Use pnpm for all JavaScript dependencies, scripts, and tools. Use the version pinned in `package.json`.
