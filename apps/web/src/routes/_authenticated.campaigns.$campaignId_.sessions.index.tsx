@@ -3,6 +3,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
 import { formatPlayedOn, sessionLabel } from "../lib/session";
 import { sessionsQueryOptions, useSessionsList } from "../hooks/use-sessions";
+import { usePageTitle } from "../hooks/use-page-title";
 import { campaignQueryOptions, useCampaign } from "../hooks/use-campaigns";
 import {
   Empty,
@@ -44,6 +45,7 @@ function SessionsPage() {
   const { campaignId } = Route.useParams();
   const campaign = useCampaign(campaignId).data;
   const sessions = useSessionsList(campaignId).data;
+  usePageTitle("Sessions", campaign.name);
 
   return (
     <div className="space-y-8">

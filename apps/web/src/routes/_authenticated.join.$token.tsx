@@ -9,6 +9,7 @@ import {
   invitationByTokenQueryOptions,
   useJoinCampaign,
 } from "../hooks/use-players";
+import { usePageTitle } from "../hooks/use-page-title";
 import { campaignsQueryOptions } from "../hooks/use-campaigns";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
@@ -44,6 +45,9 @@ function JoinPage() {
   const { user } = Route.useRouteContext();
   const navigate = useNavigate();
   const join = useJoinCampaign(user.id);
+  usePageTitle(
+    invitation ? `Join ${invitation.campaignName}` : "Invalid invitation"
+  );
 
   if (!invitation)
     return (

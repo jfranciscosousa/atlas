@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 
 import { sessionsQueryOptions } from "../hooks/use-sessions";
+import { usePageTitle } from "../hooks/use-page-title";
 import { noteQueryOptions, useNote, useNoteRename } from "../hooks/use-notes";
 import { charactersQueryOptions } from "../hooks/use-characters";
 import { campaignQueryOptions, useCampaign } from "../hooks/use-campaigns";
 import { Input } from "../components/ui/input";
-import { buttonVariants } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { getEditor, loadEditor } from "../components/rich-text-editor-loader";
@@ -16,6 +16,7 @@ import {
   NoteVisibilityMenu,
 } from "../components/note-visibility";
 import { NoteSessionSelect } from "../components/note-session";
+import { NotFound } from "../components/not-found";
 
 export const Route = createFileRoute(
   "/_authenticated/campaigns/$campaignId_/notes/$noteId"
@@ -48,17 +49,7 @@ export const Route = createFileRoute(
     }
     await editor;
   },
-  notFoundComponent: () => (
-    <section className="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-center">
-      <h1 className="text-3xl font-semibold">Note not found</h1>
-      <p className="text-sm text-muted-foreground">
-        It may not exist, or you may not have access to it.
-      </p>
-      <Link to="/campaigns" className={buttonVariants({ className: "mt-4" })}>
-        Back to campaigns
-      </Link>
-    </section>
-  ),
+  notFoundComponent: () => <NotFound title="Note not found" />,
   component: NotePage,
 });
 
@@ -68,6 +59,7 @@ function NotePage() {
   const note = useNote(noteId).data;
   const rename = useNoteRename(campaignId, noteId);
   const [title, setTitle] = useState(note.title);
+  usePageTitle(note.title, campaign.name);
   const RichTextEditor = getEditor();
   // Other members edit a shared body but cannot rename, share, or archive the note.
   const canManage = campaign.isGm || note.isOwner;

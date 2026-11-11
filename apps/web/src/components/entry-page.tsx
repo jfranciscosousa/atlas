@@ -9,8 +9,10 @@ import { Alert, AlertDescription } from "./ui/alert";
 import { getEditor } from "./rich-text-editor-loader";
 import { PageHeader } from "./page-header";
 import { EntryHiddenBadge, EntryHiddenToggle } from "./entry-badges";
+import { PREVIEW_TITLE } from "../lib/preview";
 import { ENTRY_KIND_LABELS } from "../lib/entry-kinds";
 import { useTabState } from "../hooks/use-search-target";
+import { usePageTitle } from "../hooks/use-page-title";
 import {
   useEntry,
   useEntryArchive,
@@ -49,6 +51,7 @@ export function EntryPage({
   const canManage = !!campaign.isGm && !preview;
   const kind = ENTRY_KIND_LABELS[entry.kind];
   const audienceState = { hidden: entry.hidden };
+  usePageTitle(entry.name, preview && PREVIEW_TITLE, campaign.name);
 
   const commitName = () => {
     const next = name.trim();

@@ -13,31 +13,57 @@ import { Alert, AlertDescription } from "./ui/alert";
 import { authRedirect, consumeAuthRedirect } from "../lib/redirect";
 import { shouldValidate, validateAuthFields } from "../lib/auth-validation";
 import { AuthError, sessionRequest } from "../lib/auth";
+import { usePageTitle } from "../hooks/use-page-title";
 
 const modes = {
   register: {
+    page: "Create account",
     title: "Create your account",
     description: "Enter your details to get started.",
     button: "Create account",
     endpoint: "/auth/user/password/register",
   },
   "sign-in": {
+    page: "Sign in",
     title: "Welcome back",
     description: "Sign in to your Atlas account.",
     button: "Sign in",
     endpoint: "/auth/user/password/sign_in",
   },
   "reset-request": {
+    page: "Reset password",
     title: "Reset your password",
     description: "Enter your email address to request a reset link.",
     button: "Send reset link",
     endpoint: "/auth/user/password/reset_request",
   },
   "reset-password": {
+    page: "Choose a new password",
     title: "Choose a new password",
     description: "Enter your new password below.",
     button: "Reset password",
     endpoint: "/auth/user/password/reset",
+  },
+};
+
+type CompletedMode = "register" | "reset-request" | "reset-password";
+
+// What the person sees after the form succeeds.
+const completed = {
+  register: {
+    id: "confirmation-sent",
+    title: "Check your inbox",
+    text: "We sent you a link. Confirm your email address to continue where you left off.",
+  },
+  "reset-request": {
+    id: "reset-request-sent",
+    title: "Check your inbox",
+    text: "If an account exists for this email address, you will receive a password reset link.",
+  },
+  "reset-password": {
+    id: "password-reset-complete",
+    title: "Password reset",
+    text: "Sign in with your new password. Your previous sessions have been signed out.",
   },
 };
 
@@ -58,6 +84,7 @@ export function AuthForm(props: AuthFormProps) {
   const [complete, setComplete] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
+  usePageTitle(complete ? completed[mode as CompletedMode].title : copy.page);
   const [serverErrors, setServerErrors] = useState<
     Partial<Record<AuthField, string>>
   >({});
@@ -195,23 +222,7 @@ export function AuthForm(props: AuthFormProps) {
   });
 
   if (complete) {
-    const done = {
-      register: {
-        id: "confirmation-sent",
-        title: "Check your inbox",
-        text: "We sent you a link. Confirm your email address to continue where you left off.",
-      },
-      "reset-request": {
-        id: "reset-request-sent",
-        title: "Check your inbox",
-        text: "If an account exists for this email address, you will receive a password reset link.",
-      },
-      "reset-password": {
-        id: "password-reset-complete",
-        title: "Password reset",
-        text: "Sign in with your new password. Your previous sessions have been signed out.",
-      },
-    }[mode as "register" | "reset-request" | "reset-password"];
+    const done = completed[mode as CompletedMode];
 
     return (
       <div id={done.id} role="status">

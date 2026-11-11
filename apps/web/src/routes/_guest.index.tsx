@@ -1,10 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
+import { usePageTitle } from "../hooks/use-page-title";
 import { buttonVariants } from "../components/ui/button";
 
 export const Route = createFileRoute("/_guest/")({ component: Home });
 
 function Home() {
+  usePageTitle();
   return (
     <>
       <h1 className="text-3xl font-semibold tracking-tight">A fresh start.</h1>

@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
 import { LockIcon } from "lucide-react";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 
-import { formatPlayedOn } from "../lib/session";
+import { formatPlayedOn, sessionLabel } from "../lib/session";
 import {
   sessionQueryOptions,
   useSession,
@@ -10,6 +10,7 @@ import {
 } from "../hooks/use-sessions";
 import { useTabState } from "../hooks/use-search-target";
 import { playerLogsQueryOptions } from "../hooks/use-player-logs";
+import { usePageTitle } from "../hooks/use-page-title";
 import { sessionNotesQueryOptions, useSessionNotes } from "../hooks/use-notes";
 import { campaignQueryOptions, useCampaign } from "../hooks/use-campaigns";
 import {
@@ -19,7 +20,7 @@ import {
   TabsTrigger,
 } from "../components/ui/tabs";
 import { Input } from "../components/ui/input";
-import { Button, buttonVariants } from "../components/ui/button";
+import { Button } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { SessionStatusBadge } from "../components/session-status-badge";
 import { SessionNotes } from "../components/session-notes";
@@ -27,6 +28,7 @@ import { SessionLogDraft } from "../components/session-log-draft";
 import { getEditor, loadEditor } from "../components/rich-text-editor-loader";
 import { PlayerLogs } from "../components/player-logs";
 import { PageHeader } from "../components/page-header";
+import { NotFound } from "../components/not-found";
 
 export const Route = createFileRoute(
   "/_authenticated/campaigns/$campaignId_/sessions/$sessionId"
@@ -61,17 +63,7 @@ export const Route = createFileRoute(
     }
     await editor;
   },
-  notFoundComponent: () => (
-    <section className="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-center">
-      <h1 className="text-3xl font-semibold">Session not found</h1>
-      <p className="text-sm text-muted-foreground">
-        It may not exist, or you may not have access to it.
-      </p>
-      <Link to="/campaigns" className={buttonVariants({ className: "mt-4" })}>
-        Back to campaigns
-      </Link>
-    </section>
-  ),
+  notFoundComponent: () => <NotFound title="Session not found" />,
   component: SessionPage,
 });
 
@@ -99,6 +91,7 @@ function SessionPage() {
     []
   );
   const heading = `Session ${session.number}`;
+  usePageTitle(sessionLabel(session), campaign.name);
 
   const commitTitle = () => {
     const next = title.trim() || null;

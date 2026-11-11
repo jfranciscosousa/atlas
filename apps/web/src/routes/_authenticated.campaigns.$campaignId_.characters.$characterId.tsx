@@ -3,6 +3,7 @@ import { ChevronRightIcon, LockIcon } from "lucide-react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
 import { useTabState } from "../hooks/use-search-target";
+import { usePageTitle } from "../hooks/use-page-title";
 import { notesQueryOptions, useNotesList } from "../hooks/use-notes";
 import {
   characterQueryOptions,
@@ -19,11 +20,11 @@ import {
 } from "../components/ui/tabs";
 import { NativeSelect } from "../components/ui/native-select";
 import { Input } from "../components/ui/input";
-import { buttonVariants } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { getEditor, loadEditor } from "../components/rich-text-editor-loader";
 import { PageHeader } from "../components/page-header";
 import { NoteVisibilityBadge } from "../components/note-visibility";
+import { NotFound } from "../components/not-found";
 import { NewNoteButton } from "../components/new-note-button";
 import { ClaimLink } from "../components/claim-link";
 import {
@@ -62,17 +63,7 @@ export const Route = createFileRoute(
     }
     await editor;
   },
-  notFoundComponent: () => (
-    <section className="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-center">
-      <h1 className="text-3xl font-semibold">Character not found</h1>
-      <p className="text-sm text-muted-foreground">
-        It may not exist, or you may not have access to it.
-      </p>
-      <Link to="/campaigns" className={buttonVariants({ className: "mt-4" })}>
-        Back to campaigns
-      </Link>
-    </section>
-  ),
+  notFoundComponent: () => <NotFound title="Character not found" />,
   component: CharacterPage,
 });
 
@@ -94,6 +85,7 @@ function CharacterPage() {
   const [tab, setTab] = useTabState(SECTION_TABS, "description");
   const RichTextEditor = getEditor();
   const title = character.name ?? "Unnamed character";
+  usePageTitle(title, campaign.name);
 
   const commitName = () => {
     const next = name.trim() || null;

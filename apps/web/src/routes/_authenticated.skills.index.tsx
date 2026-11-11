@@ -12,6 +12,7 @@ import {
   useSkillRestore,
   useSkillsList,
 } from "../hooks/use-skills";
+import { usePageTitle } from "../hooks/use-page-title";
 import { useCampaignsList } from "../hooks/use-campaigns";
 import {
   Empty,
@@ -54,6 +55,7 @@ function SkillsPage() {
   const archiveSkill = useSkillArchive(user.id);
   const restoreSkill = useSkillRestore(user.id);
   const archive = archived ? restoreSkill : archiveSkill;
+  usePageTitle(archived ? "Archived skills" : "Skills");
 
   return (
     <div className="space-y-8">

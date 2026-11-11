@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { profileQueryOptions } from "../hooks/use-profile";
+import { usePageTitle } from "../hooks/use-page-title";
 import { ProfileForm } from "../components/profile-form";
 import { PageHeader } from "../components/page-header";
 
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/_authenticated/profile")({
 
 function Profile() {
   const { user } = Route.useRouteContext();
+  usePageTitle("Your profile");
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <PageHeader

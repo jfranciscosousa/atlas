@@ -13,6 +13,8 @@ import {
 
 import styles from "../styles.css?url";
 import { THEME_INIT_SCRIPT } from "../lib/theme";
+import { APP_NAME } from "../lib/page-title";
+import { usePageTitle } from "../hooks/use-page-title";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { LoadingScreen } from "../components/loading-screen";
@@ -31,7 +33,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
             "width=device-width, initial-scale=1, interactive-widget=resizes-content",
         },
         { name: "referrer", content: "no-referrer" },
-        { title: "Atlas" },
+        // The fallback until a page sets its own title: first load, and a page that forgets.
+        { title: APP_NAME },
       ],
       links: [
         { rel: "stylesheet", href: styles },
@@ -41,20 +44,25 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     }),
     component: Root,
     shellComponent: Document,
-    notFoundComponent: () => (
-      <section className="flex min-h-[60vh] flex-col items-center justify-center gap-2 px-6 text-center">
-        <p className="text-sm font-medium text-muted-foreground">404</p>
-        <h1 className="text-3xl font-semibold">Page not found</h1>
-        <p className="text-sm text-muted-foreground">
-          This part of the map is still blank.
-        </p>
-        <Link to="/" className={buttonVariants({ className: "mt-4" })}>
-          Back to home
-        </Link>
-      </section>
-    ),
+    notFoundComponent: PageNotFound,
   }
 );
+
+function PageNotFound() {
+  usePageTitle("Page not found");
+  return (
+    <section className="flex min-h-[60vh] flex-col items-center justify-center gap-2 px-6 text-center">
+      <p className="text-sm font-medium text-muted-foreground">404</p>
+      <h1 className="text-3xl font-semibold">Page not found</h1>
+      <p className="text-sm text-muted-foreground">
+        This part of the map is still blank.
+      </p>
+      <Link to="/" className={buttonVariants({ className: "mt-4" })}>
+        Back to home
+      </Link>
+    </section>
+  );
+}
 
 function Root() {
   return <Outlet />;
@@ -62,6 +70,7 @@ function Root() {
 
 function SessionError() {
   const router = useRouter();
+  usePageTitle("Connection error");
   return (
     <main className="flex min-h-screen items-center justify-center px-5">
       <Alert variant="destructive" className="max-w-md">

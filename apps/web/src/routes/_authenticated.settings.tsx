@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { usePageTitle } from "../hooks/use-page-title";
 import { mcpConnectionsQueryOptions } from "../hooks/use-mcp";
 import { PageHeader } from "../components/page-header";
 import { McpSettings } from "../components/mcp-settings";
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 
 function Settings() {
   const { user } = Route.useRouteContext();
+  usePageTitle("Settings");
   return (
     <div className="mx-auto max-w-2xl space-y-8">
       <PageHeader

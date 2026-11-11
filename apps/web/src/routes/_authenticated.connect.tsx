@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { rpcOptions } from "../lib/rpc";
+import { usePageTitle } from "../hooks/use-page-title";
 import { mcpClientQueryOptions } from "../hooks/use-mcp";
 import { Button } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
@@ -46,6 +47,7 @@ function Connect() {
     onSuccess: url => window.location.assign(url),
   });
   const error = client.error ?? decide.error;
+  usePageTitle(`Connect ${client.data?.name ?? "an app"}`);
 
   return (
     <section

@@ -1,7 +1,8 @@
 import { ArrowLeft, Eye } from "lucide-react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
-import { PreviewContext } from "../lib/preview";
+import { PREVIEW_TITLE, PreviewContext } from "../lib/preview";
+import { usePageTitle } from "../hooks/use-page-title";
 import { entriesQueryOptions } from "../hooks/use-entries";
 import { campaignQueryOptions, useCampaign } from "../hooks/use-campaigns";
 import { buttonVariants } from "../components/ui/button";
@@ -40,6 +41,7 @@ export const Route = createFileRoute(
 function PreviewPage() {
   const { campaignId } = Route.useParams();
   const campaign = useCampaign(campaignId).data;
+  usePageTitle(PREVIEW_TITLE, campaign.name);
 
   return (
     <PreviewContext.Provider value>

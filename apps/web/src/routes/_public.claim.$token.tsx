@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { sessionRequest } from "../lib/auth";
+import { usePageTitle } from "../hooks/use-page-title";
 import { useClaimCharacter } from "../hooks/use-characters";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
@@ -39,6 +40,12 @@ function ClaimPage() {
   const queryClient = useQueryClient();
   const claimCharacter = useClaimCharacter(user?.id ?? "");
   const redirect = `/claim/${token}`;
+  usePageTitle(
+    claim
+      ? `Claim ${claim.characterName ?? "a character"}`
+      : "Invalid claim link",
+    claim?.campaignName
+  );
 
   if (!claim)
     return (

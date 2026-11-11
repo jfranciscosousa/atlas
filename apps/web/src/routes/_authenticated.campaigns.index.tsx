@@ -1,6 +1,7 @@
 import { ChevronRightIcon, SwordsIcon } from "lucide-react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 
+import { usePageTitle } from "../hooks/use-page-title";
 import { useCampaignsList } from "../hooks/use-campaigns";
 import {
   Empty,
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/_authenticated/campaigns/")({
 function Campaigns() {
   const { user } = Route.useRouteContext();
   const campaigns = useCampaignsList(user.id).data;
+  usePageTitle("Campaigns");
 
   return (
     <div className="space-y-8">

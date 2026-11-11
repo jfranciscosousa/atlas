@@ -10,6 +10,7 @@ import { useForm } from "@tanstack/react-form";
 
 import { consumeAuthRedirect } from "../lib/redirect";
 import { AuthError, sessionRequest } from "../lib/auth";
+import { usePageTitle } from "../hooks/use-page-title";
 import { Button, buttonVariants } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 
@@ -24,6 +25,7 @@ function ConfirmEmail() {
   const navigate = useNavigate();
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
+  usePageTitle(confirmed ? "Email confirmed" : "Confirm your email");
   const form = useForm({
     defaultValues: {},
     onSubmit: async () => {

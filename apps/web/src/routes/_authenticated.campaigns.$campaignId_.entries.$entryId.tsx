@@ -1,8 +1,8 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
 import { loadEntryPage } from "../lib/entry-route";
-import { buttonVariants } from "../components/ui/button";
 import { loadEditor } from "../components/rich-text-editor-loader";
+import { NotFound } from "../components/not-found";
 import { EntryPage } from "../components/entry-page";
 
 export const Route = createFileRoute(
@@ -16,17 +16,7 @@ export const Route = createFileRoute(
     await loadEntryPage(context.queryClient, params, false);
     await editor;
   },
-  notFoundComponent: () => (
-    <section className="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-center">
-      <h1 className="text-3xl font-semibold">Entry not found</h1>
-      <p className="text-sm text-muted-foreground">
-        It may not exist, or you may not have access to it.
-      </p>
-      <Link to="/campaigns" className={buttonVariants({ className: "mt-4" })}>
-        Back to campaigns
-      </Link>
-    </section>
-  ),
+  notFoundComponent: () => <NotFound title="Entry not found" />,
   component: EntryRoute,
 });
 

@@ -41,6 +41,7 @@ import {
 } from "../lib/entry-kinds";
 import { formatExactly, formatWhen } from "../lib/entry-dates";
 import { useScopedSearch } from "../hooks/use-search";
+import { usePageTitle } from "../hooks/use-page-title";
 import {
   entriesQueryOptions,
   useEntriesList,
@@ -172,6 +173,8 @@ function EntriesPage() {
   const sort = entrySortOf(search.sort);
   const navigate = useNavigate();
   const campaign = useCampaign(campaignId).data;
+  // The kind, the query, the sort and the page are filters of one page. They stay out of the title.
+  usePageTitle(archived ? "Archived world entries" : "World", campaign.name);
   const all = useEntriesList(campaignId, { archived, sort }).data;
   const archiveEntry = useEntryArchive(campaignId);
   const restoreEntry = useEntryRestore(campaignId);

@@ -2,6 +2,7 @@ import { CalendarDays, Eye, ScrollText, Users } from "lucide-react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
 import { useTabState } from "../hooks/use-search-target";
+import { usePageTitle } from "../hooks/use-page-title";
 import { campaignQueryOptions, useCampaign } from "../hooks/use-campaigns";
 import {
   Tabs,
@@ -13,6 +14,7 @@ import { buttonVariants } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { getEditor, loadEditor } from "../components/rich-text-editor-loader";
 import { PageHeader } from "../components/page-header";
+import { NotFound } from "../components/not-found";
 import { CampaignReadOnly } from "../components/campaign-read-only";
 import { CampaignAvatar } from "../components/campaign-avatar";
 
@@ -36,17 +38,7 @@ export const Route = createFileRoute("/_authenticated/campaigns/$campaignId")({
     }
     await editor;
   },
-  notFoundComponent: () => (
-    <section className="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-center">
-      <h1 className="text-3xl font-semibold">Campaign not found</h1>
-      <p className="text-sm text-muted-foreground">
-        It may not exist, or you may not have access to it.
-      </p>
-      <Link to="/campaigns" className={buttonVariants({ className: "mt-4" })}>
-        Back to campaigns
-      </Link>
-    </section>
-  ),
+  notFoundComponent: () => <NotFound title="Campaign not found" />,
   component: CampaignPage,
 });
 
@@ -60,6 +52,7 @@ function CampaignPage() {
   const campaign = useCampaign(campaignId).data;
   const RichTextEditor = getEditor();
   const [tab, setTab] = useTabState(SECTION_TABS, "description");
+  usePageTitle(campaign.name);
 
   if (!campaign.isGm)
     return (

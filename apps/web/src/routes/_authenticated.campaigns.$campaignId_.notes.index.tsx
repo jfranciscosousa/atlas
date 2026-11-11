@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
+import { usePageTitle } from "../hooks/use-page-title";
 import {
   notesQueryOptions,
   useNoteArchive,
@@ -86,6 +87,7 @@ function NotesPage() {
   const archiveNote = useNoteArchive(campaignId);
   const restoreNote = useNoteRestore(campaignId);
   const archive = archived ? restoreNote : archiveNote;
+  usePageTitle(archived ? "Archived notes" : "Notes", campaign.name);
 
   return (
     <div className="space-y-8">

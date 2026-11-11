@@ -7,3 +7,6 @@ import { createContext, useContext } from "react";
 export const PreviewContext = createContext(false);
 
 export const usePreview = () => useContext(PreviewContext);
+
+/** The tab title part that marks a page in preview. It sits just before the campaign name. */
+export const PREVIEW_TITLE = "Player preview";

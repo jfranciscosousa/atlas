@@ -1,17 +1,18 @@
 import { useState } from "react";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 
 import {
   skillQueryOptions,
   useSkill,
   useSkillUpdate,
 } from "../hooks/use-skills";
+import { usePageTitle } from "../hooks/use-page-title";
 import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
-import { buttonVariants } from "../components/ui/button";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { getEditor, loadEditor } from "../components/rich-text-editor-loader";
 import { PageHeader } from "../components/page-header";
+import { NotFound } from "../components/not-found";
 
 export const Route = createFileRoute("/_authenticated/skills/$skillId")({
   // Saving does not update the cached skill, so a kept route would show old text.
@@ -29,17 +30,7 @@ export const Route = createFileRoute("/_authenticated/skills/$skillId")({
     }
     await editor;
   },
-  notFoundComponent: () => (
-    <section className="flex min-h-[50vh] flex-col items-center justify-center gap-2 text-center">
-      <h1 className="text-3xl font-semibold">Skill not found</h1>
-      <p className="text-sm text-muted-foreground">
-        It may not exist, or you may not have access to it.
-      </p>
-      <Link to="/skills" className={buttonVariants({ className: "mt-4" })}>
-        Back to skills
-      </Link>
-    </section>
-  ),
+  notFoundComponent: () => <NotFound title="Skill not found" back="skills" />,
   component: SkillPage,
 });
 
@@ -50,6 +41,7 @@ function SkillPage() {
   const update = useSkillUpdate(user.id, skillId);
   const [name, setName] = useState(skill.name);
   const [description, setDescription] = useState(skill.description);
+  usePageTitle(skill.name, "Skills");
   const RichTextEditor = getEditor();
 
   const commit = () => {

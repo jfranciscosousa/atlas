@@ -1,6 +1,7 @@
 import { ChevronRightIcon, UsersIcon } from "lucide-react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 
+import { usePageTitle } from "../hooks/use-page-title";
 import {
   charactersQueryOptions,
   useCharactersList,
@@ -52,6 +53,7 @@ function CharactersPage() {
   const campaign = useCampaign(campaignId).data;
   const characters = useCharactersList(campaignId).data;
   const active = characters.filter(character => character.status === "active");
+  usePageTitle("Characters", campaign.name);
 
   return (
     <div className="space-y-8">
