@@ -180,8 +180,9 @@ in production. No frontend Node server is required.
 
 The API release needs `DATABASE_URL`, `SECRET_KEY_BASE`,
 `TOKEN_SIGNING_SECRET`, `RESEND_API_KEY`, `PHX_HOST`, and `PHX_SERVER=true`. Set
-`FRONTEND_URL` if it differs from `https://$PHX_HOST`. Run database migrations
-before serving traffic.
+`FRONTEND_URL` if it differs from `https://$PHX_HOST`. The Docker image applies
+pending migrations when the container starts. For another setup, run
+`bin/atlas eval 'Atlas.Release.migrate()'` before serving traffic.
 
 Use one public HTTPS origin:
 

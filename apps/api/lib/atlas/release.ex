@@ -1,8 +1,8 @@
 defmodule Atlas.Release do
   @moduledoc """
-  Release tasks. Startup runs `bin/atlas eval 'Atlas.Release.check_schema!()'`.
-  Migrations are available only as the explicit operator command
-  `bin/atlas eval 'Atlas.Release.migrate()'`.
+  Release tasks. Startup runs `bin/atlas eval 'Atlas.Release.migrate()'`, then
+  `bin/atlas eval 'Atlas.Release.check_schema!()'`. The container does not start
+  if either one fails.
   """
 
   @app :atlas

@@ -13,6 +13,7 @@ if [ "${SERVE_FRONTEND:-false}" = true ] && [ -n "${FRONTEND_ASSET_DIR:-}" ]; th
   deploy/publish-assets "$1" "$FRONTEND_ASSET_DIR"
 fi
 
-# Read-only compatibility gate. Migrations are an explicit operator action.
+# A failed migration stops the container, so the platform keeps the old one running.
+bin/atlas eval 'Atlas.Release.migrate()'
 bin/atlas eval 'Atlas.Release.check_schema!()'
 exec bin/atlas start

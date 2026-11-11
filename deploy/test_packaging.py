@@ -252,15 +252,16 @@ printf '%s\\n' "$$" > "$ATLAS_TEST_PID"
                                    stderr=subprocess.PIPE)
         stdout, stderr = process.communicate(timeout=20)
         self.assertEqual(process.returncode, 0, stdout + stderr)
-        self.assertEqual(self.calls(), ["eval Atlas.Release.check_schema!()", "start"])
+        self.assertEqual(self.calls(), ["eval Atlas.Release.migrate()",
+                                        "eval Atlas.Release.check_schema!()", "start"])
         self.assertEqual(int((self.root / "pid").read_text()), process.pid, "start must exec")
         self.assertFalse((self.store / "index.html").exists())
         self.assertEqual((self.assets.parent / "index.html").read_bytes(), b"image HTML")
 
-    def test_schema_failure_never_starts(self):
+    def test_migration_failure_never_checks_schema_or_starts(self):
         result = self.start(ATLAS_TEST_SCHEMA_STATUS="23")
         self.assertEqual(result.returncode, 23)
-        self.assertEqual(self.calls(), ["eval Atlas.Release.check_schema!()"])
+        self.assertEqual(self.calls(), ["eval Atlas.Release.migrate()"])
 
     def test_publication_failure_prevents_schema_and_start(self):
         (self.assets / "bad name.js").write_bytes(b"bad")
@@ -286,7 +287,8 @@ printf '%s\\n' "$$" > "$ATLAS_TEST_PID"
                 result = self.start(**env)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertFalse(self.store.exists())
-                self.assertEqual(self.calls()[-2:], ["eval Atlas.Release.check_schema!()", "start"])
+                self.assertEqual(self.calls()[-3:], ["eval Atlas.Release.migrate()",
+                                                     "eval Atlas.Release.check_schema!()", "start"])
 
 
 class DockerContractTests(unittest.TestCase):
