@@ -3,6 +3,7 @@ import { Link, useParams } from "@tanstack/react-router";
 import type { MentionKind } from "../lib/blocknote-schema";
 
 import { usePreview } from "../lib/preview";
+import { keepEditorStill } from "../lib/keep-editor-still";
 import { isEntryKind } from "../lib/entry-kinds";
 import { useMentionEntries } from "../hooks/use-mentions";
 
@@ -37,6 +38,7 @@ export function MentionChip({ kind, id }: { kind: MentionKind; id: string }) {
         to="/campaigns/$campaignId/preview/entries/$entryId"
         params={{ campaignId, entryId: id }}
         className={className}
+        onMouseDown={keepEditorStill}
       >
         {text}
       </Link>
@@ -45,6 +47,7 @@ export function MentionChip({ kind, id }: { kind: MentionKind; id: string }) {
         to="/campaigns/$campaignId/entries/$entryId"
         params={{ campaignId, entryId: id }}
         className={className}
+        onMouseDown={keepEditorStill}
       >
         {text}
       </Link>
@@ -56,6 +59,7 @@ export function MentionChip({ kind, id }: { kind: MentionKind; id: string }) {
           to="/campaigns/$campaignId/characters/$characterId"
           params={{ campaignId, characterId: id }}
           className={className}
+          onMouseDown={keepEditorStill}
         >
           {text}
         </Link>
@@ -66,6 +70,7 @@ export function MentionChip({ kind, id }: { kind: MentionKind; id: string }) {
           to="/campaigns/$campaignId/sessions/$sessionId"
           params={{ campaignId, sessionId: id }}
           className={className}
+          onMouseDown={keepEditorStill}
         >
           {text}
         </Link>
@@ -76,6 +81,7 @@ export function MentionChip({ kind, id }: { kind: MentionKind; id: string }) {
           to="/campaigns/$campaignId/notes/$noteId"
           params={{ campaignId, noteId: id }}
           className={className}
+          onMouseDown={keepEditorStill}
         >
           {text}
         </Link>
