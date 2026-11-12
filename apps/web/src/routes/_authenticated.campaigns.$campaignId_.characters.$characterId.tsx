@@ -64,6 +64,9 @@ export const Route = createFileRoute(
     await editor;
   },
   notFoundComponent: () => <NotFound title="Character not found" />,
+  // A link from one page to another of the same kind keeps the component. Its form state would
+  // show the old record, and a blur would rename the new one.
+  remountDeps: ({ params }) => params,
   component: CharacterPage,
 });
 

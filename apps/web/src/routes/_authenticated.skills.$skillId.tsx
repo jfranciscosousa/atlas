@@ -31,6 +31,9 @@ export const Route = createFileRoute("/_authenticated/skills/$skillId")({
     await editor;
   },
   notFoundComponent: () => <NotFound title="Skill not found" back="skills" />,
+  // A link from one page to another of the same kind keeps the component. Its form state would
+  // show the old record, and a blur would rename the new one.
+  remountDeps: ({ params }) => params,
   component: SkillPage,
 });
 
