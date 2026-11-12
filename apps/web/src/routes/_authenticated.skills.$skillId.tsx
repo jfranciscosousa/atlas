@@ -7,12 +7,16 @@ import {
   useSkillUpdate,
 } from "../hooks/use-skills";
 import { usePageTitle } from "../hooks/use-page-title";
+import { Textarea } from "../components/ui/textarea";
 import { Label } from "../components/ui/label";
 import { Input } from "../components/ui/input";
 import { Alert, AlertDescription } from "../components/ui/alert";
 import { getEditor, loadEditor } from "../components/rich-text-editor-loader";
 import { PageHeader } from "../components/page-header";
 import { NotFound } from "../components/not-found";
+
+// A target for agents, not a limit. The API accepts up to 1000 characters.
+const DESCRIPTION_TARGET = 180;
 
 export const Route = createFileRoute("/_authenticated/skills/$skillId")({
   // Saving does not update the cached skill, so a kept route would show old text.
@@ -81,20 +85,27 @@ function SkillPage() {
         </div>
         <div className="space-y-2">
           <Label htmlFor="skill-description-input">When to use it</Label>
-          <Input
+          <Textarea
             id="skill-description-input"
             maxLength={1000}
+            rows={3}
             placeholder="Use when the GM asks for a session recap."
             value={description}
             onChange={event => setDescription(event.target.value)}
             onBlur={commit}
-            onKeyDown={event =>
-              event.key === "Enter" && event.currentTarget.blur()
-            }
           />
           <p className="text-sm text-muted-foreground">
-            An agent reads this line first, and opens the skill only if it fits
-            the task.
+            An agent reads this text first, and opens the skill only if it fits
+            the task. Keep it under {DESCRIPTION_TARGET} characters.{" "}
+            <span
+              className={
+                description.length > DESCRIPTION_TARGET
+                  ? "text-foreground"
+                  : undefined
+              }
+            >
+              {description.length}/{DESCRIPTION_TARGET}
+            </span>
           </p>
         </div>
         {update.error && (
