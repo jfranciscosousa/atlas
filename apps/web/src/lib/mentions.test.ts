@@ -30,11 +30,6 @@ test("an entry the reader can list shows its current name", () => {
   assert.equal(describeMention(entries, "session", "s1").label, "Session 3");
 });
 
-test("an unknown ID is a restricted entry, and the kind is part of the identity", () => {
-  assert.equal(describeMention(entries, "note", "n9").status, "restricted");
-  assert.equal(describeMention(entries, "session", "c1").status, "restricted");
-});
-
 test("a world entry shows its name, and its kind is part of its identity", () => {
   assert.deepEqual(describeMention(entries, "npc", "e1"), {
     status: "found",

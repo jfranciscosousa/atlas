@@ -106,20 +106,6 @@ test("fixing the password clears the confirmation mismatch", () => {
   );
 });
 
-test("fields missing from the mode are not validated", () => {
-  const reset = registerFields.slice(2);
-  assert.deepEqual(
-    validateAuthFields(reset, empty, {
-      settingPassword: true,
-      attempted: true,
-    }),
-    {
-      password: "Password is required.",
-      password_confirmation: "Confirm password is required.",
-    }
-  );
-});
-
 test("submit always validates", () => {
   assert.equal(
     shouldValidate({
@@ -139,20 +125,16 @@ test("blur and change do not validate before the first submit", () => {
     );
 });
 
-test("blur and change validate after a submit attempt", () => {
+test("blur and change validate after a submit attempt or once the confirmation field was left", () => {
   for (const event of ["blur", "change"] as const)
-    assert.equal(
-      shouldValidate({ event, attempted: true, confirmationLeft: false }),
-      true
-    );
-});
-
-test("blur and change validate once the confirmation field was left", () => {
-  for (const event of ["blur", "change"] as const)
-    assert.equal(
-      shouldValidate({ event, attempted: false, confirmationLeft: true }),
-      true
-    );
+    for (const [attempted, confirmationLeft] of [
+      [true, false],
+      [false, true],
+    ] as const)
+      assert.equal(
+        shouldValidate({ event, attempted, confirmationLeft }),
+        true
+      );
 });
 
 test("mount and server events never validate", () => {

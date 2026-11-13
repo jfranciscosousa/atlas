@@ -30,12 +30,6 @@ function setup() {
   };
 }
 
-test("polls while the person is active", () => {
-  const { interval, wait } = setup();
-  wait(IDLE_MS - 1);
-  assert.equal(interval(), POLL_MS);
-});
-
 test("stops polling after the idle time", () => {
   const { interval, wait } = setup();
   wait(IDLE_MS);

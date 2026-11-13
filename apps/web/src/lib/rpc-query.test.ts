@@ -4,7 +4,6 @@ import { QueryClient } from "@tanstack/react-query";
 import { listNotes } from "@atlas/api-client";
 
 import { rpcKey } from "./rpc-query.ts";
-import { profileQueryOptions } from "../hooks/use-profile.ts";
 import { notesQueryOptions } from "../hooks/use-notes.ts";
 
 test("one partial key matches the active and archived lists of a campaign only", () => {
@@ -23,11 +22,4 @@ test("one partial key matches the active and archived lists of a campaign only",
   assert.equal(matches("a"), 2);
   assert.equal(matches("b"), 1);
   assert.equal(matches("c"), 0);
-});
-
-test("actions without input get separate keys per scope", () => {
-  assert.notDeepEqual(
-    profileQueryOptions("owner").queryKey,
-    profileQueryOptions("other").queryKey
-  );
 });

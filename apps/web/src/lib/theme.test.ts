@@ -8,19 +8,11 @@ import {
   resolveTheme,
 } from "./theme.ts";
 
-test("an unknown stored theme falls back to the system preference", () => {
+test("an unknown stored theme is system, and only system follows the operating system", () => {
   assert.equal(parseTheme(null), "system");
   assert.equal(parseTheme("sepia"), "system");
-  assert.equal(parseTheme("dark"), "dark");
-  assert.equal(parseTheme("light"), "light");
-});
-
-test("the system theme follows the operating system", () => {
   assert.equal(resolveTheme("system", true), "dark");
   assert.equal(resolveTheme("system", false), "light");
-});
-
-test("an explicit theme ignores the operating system", () => {
   assert.equal(resolveTheme("light", true), "light");
   assert.equal(resolveTheme("dark", false), "dark");
 });

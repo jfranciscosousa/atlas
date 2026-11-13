@@ -10,9 +10,6 @@ test("a title lists the parts from the most specific to the least specific", () 
     "Session 3: The Sunken Keep · Curse of Strahd · Atlas"
   );
   assert.equal(pageTitle(["Settings"]), "Settings · Atlas");
-});
-
-test("a title with no parts is the app name", () => {
   assert.equal(pageTitle([]), "Atlas");
 });
 
