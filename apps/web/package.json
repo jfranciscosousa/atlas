@@ -8,7 +8,8 @@
     "check": "tsc --noEmit",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "test": "node --test src/lib/*.test.ts"
+    "test": "vitest run",
+    "mutation": "stryker run"
   },
   "dependencies": {
     "@atlas/api-client": "workspace:*",
@@ -37,6 +38,8 @@
   },
   "devDependencies": {
     "@blocknote/server-util": "0.57.0",
+    "@stryker-mutator/core": "10.1.1",
+    "@stryker-mutator/vitest-runner": "10.1.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
     "@types/phoenix": "^1.6.8",
@@ -46,7 +49,8 @@
     "oxfmt": "^0.77.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.3.6",
+    "vitest": "^5.1.0"
   },
   "engines": {
     "node": ">=26.13.0"

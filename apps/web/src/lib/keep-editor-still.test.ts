@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 

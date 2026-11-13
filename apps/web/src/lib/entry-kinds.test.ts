@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { ENTRY_KIND_LABELS, ENTRY_KINDS, isEntryKind } from "./entry-kinds.ts";

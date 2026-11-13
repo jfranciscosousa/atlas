@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import {
   createCampaign,
@@ -8,13 +8,13 @@ import {
 
 import { rpcOptions } from "./rpc.ts";
 
-test("generated campaign actions send same-origin cookies, CSRF, and typed RPC payloads", async t => {
-  const request = t.mock.method(
-    globalThis,
-    "fetch",
-    async (_url: RequestInfo | URL, _options?: RequestInit) =>
-      Response.json({ success: true, data: {} })
-  );
+test("generated campaign actions send same-origin cookies, CSRF, and typed RPC payloads", async () => {
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(
+      async (_url: RequestInfo | URL, _options?: RequestInit) =>
+        Response.json({ success: true, data: {} })
+    );
   const config = rpcOptions({ csrfToken: "session-csrf" });
 
   await listCampaigns({ ...config, fields: ["id", "name"] });
@@ -27,7 +27,7 @@ test("generated campaign actions send same-origin cookies, CSRF, and typed RPC p
     { action: "create_campaign", input: { name: "" } },
   ];
 
-  request.mock.calls.forEach(({ arguments: [url, options] }, index) => {
+  request.mock.calls.forEach(([url, options], index) => {
     assert.equal(url, index === 2 ? "/rpc/validate" : "/rpc/run");
     assert.equal(options?.method, "POST");
     assert.equal(options?.credentials, "same-origin");
@@ -40,12 +40,14 @@ test("generated campaign actions send same-origin cookies, CSRF, and typed RPC p
   });
 });
 
-test("generated RPC calls preserve validation failures and handle expired sessions", async t => {
+test("generated RPC calls preserve validation failures and handle expired sessions", async () => {
   const failure = {
     success: false,
     errors: [{ message: "Name is required", fields: ["name"] }],
   };
-  t.mock.method(globalThis, "fetch", async () => Response.json(failure));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json(failure)
+  );
   assert.deepEqual(
     await createCampaign({
       ...rpcOptions({ csrfToken: "csrf" }),
@@ -54,9 +56,7 @@ test("generated RPC calls preserve validation failures and handle expired sessio
     failure
   );
 
-  t.mock.method(
-    globalThis,
-    "fetch",
+  vi.spyOn(globalThis, "fetch").mockImplementation(
     async () => new Response(null, { status: 401 })
   );
   const result = await listCampaigns({

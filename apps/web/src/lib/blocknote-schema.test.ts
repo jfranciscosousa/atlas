@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { getDocument } from "@blocknote/server-util/dom";
 import { ServerBlockNoteEditor } from "@blocknote/server-util";

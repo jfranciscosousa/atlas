@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { onTestFinished, test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { MutationObserver, QueryClient } from "@tanstack/react-query";
 import { updateProfile } from "@atlas/api-client";
@@ -7,31 +7,31 @@ import { rpcOptions } from "./rpc.ts";
 import { readAvatar } from "./avatar.ts";
 import { profileQueryOptions } from "../hooks/use-profile.ts";
 
-test("profile queries use cookie authentication, CSRF, and separate user caches", async t => {
+test("profile queries use cookie authentication, CSRF, and separate user caches", async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { meta: { csrfToken: "profile-csrf" } } },
   });
-  t.after(() => client.clear());
+  onTestFinished(() => client.clear());
   const profile = {
     id: "owner",
     email: "owner@example.com",
     displayName: "Jane",
     avatar: null,
   };
-  const request = t.mock.method(
-    globalThis,
-    "fetch",
-    async (_url: RequestInfo | URL, options?: RequestInit) => {
-      assert.equal(options?.credentials, "same-origin");
-      assert.equal(options?.cache, "no-store");
-      assert.equal(
-        (options?.headers as Record<string, string>)["x-csrf-token"],
-        "profile-csrf"
-      );
-      assert.equal(JSON.parse(options?.body as string).action, "get_profile");
-      return Response.json({ success: true, data: profile });
-    }
-  );
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(
+      async (_url: RequestInfo | URL, options?: RequestInit) => {
+        assert.equal(options?.credentials, "same-origin");
+        assert.equal(options?.cache, "no-store");
+        assert.equal(
+          (options?.headers as Record<string, string>)["x-csrf-token"],
+          "profile-csrf"
+        );
+        assert.equal(JSON.parse(options?.body as string).action, "get_profile");
+        return Response.json({ success: true, data: profile });
+      }
+    );
 
   const owner = profileQueryOptions("owner");
   assert.deepEqual(await client.ensureQueryData(owner), profile);
@@ -43,12 +43,12 @@ test("profile queries use cookie authentication, CSRF, and separate user caches"
   );
 });
 
-test("profile query errors are not stored as profile data", async t => {
+test("profile query errors are not stored as profile data", async () => {
   const client = new QueryClient({
     defaultOptions: { queries: { meta: { csrfToken: "csrf" } } },
   });
-  t.after(() => client.clear());
-  t.mock.method(globalThis, "fetch", async () =>
+  onTestFinished(() => client.clear());
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     Response.json({
       success: false,
       errors: [{ message: "Profile unavailable" }],
@@ -59,19 +59,17 @@ test("profile query errors are not stored as profile data", async t => {
   assert.equal(client.getQueryData(options.queryKey), undefined);
 });
 
-test("profile mutations send the owner ID and preserve base64 and removal values", async t => {
+test("profile mutations send the owner ID and preserve base64 and removal values", async () => {
   const client = new QueryClient({
     defaultOptions: { mutations: { meta: { csrfToken: "csrf" } } },
   });
-  t.after(() => client.clear());
+  onTestFinished(() => client.clear());
   const inputs = [
     { displayName: "Jane", avatar: "data:image/png;base64,iVBORw0KGgo=" },
     { displayName: "Jane", avatar: null },
   ];
   const received: unknown[] = [];
-  t.mock.method(
-    globalThis,
-    "fetch",
+  vi.spyOn(globalThis, "fetch").mockImplementation(
     async (_url: RequestInfo | URL, options?: RequestInit) => {
       const body = JSON.parse(options?.body as string);
       assert.equal(body.action, "update_profile");
@@ -107,7 +105,7 @@ test("avatar uploads reject unsupported types and oversized files before reading
   );
 });
 
-test("avatar uploads resolve data URLs and report file read errors", async t => {
+test("avatar uploads resolve data URLs and report file read errors", async () => {
   const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
   let fail = false;
   class TestFileReader {
@@ -124,7 +122,7 @@ test("avatar uploads resolve data URLs and report file read errors", async t => 
     value: TestFileReader,
     configurable: true,
   });
-  t.after(() => {
+  onTestFinished(() => {
     if (original) Object.defineProperty(globalThis, "FileReader", original);
     else Reflect.deleteProperty(globalThis, "FileReader");
   });

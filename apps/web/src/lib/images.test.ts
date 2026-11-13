@@ -1,12 +1,11 @@
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 
 import { createImageResolver, uploadImage } from "./images.ts";
 
-test("an upload posts multipart with the CSRF token and returns a stable reference", async t => {
-  const request = t.mock.fn(
-    async (_url: RequestInfo | URL, _init?: RequestInit) =>
-      Response.json({ id: "img-1" }, { status: 201 })
+test("an upload posts multipart with the CSRF token and returns a stable reference", async () => {
+  const request = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) =>
+    Response.json({ id: "img-1" }, { status: 201 })
   );
   const file = new File(["x"], "a.png", { type: "image/png" });
 
@@ -17,7 +16,7 @@ test("an upload posts multipart with the CSRF token and returns a stable referen
   });
 
   assert.equal(reference, "atlas-image:img-1");
-  const [url, init] = request.mock.calls[0]!.arguments;
+  const [url, init] = request.mock.calls[0]!;
   assert.equal(url, "/api/images");
   assert.equal(init?.method, "POST");
   assert.equal(init?.credentials, "same-origin");

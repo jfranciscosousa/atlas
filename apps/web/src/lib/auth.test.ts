@@ -1,10 +1,10 @@
-import { test } from "node:test";
+import { onTestFinished, test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { QueryClient } from "@tanstack/react-query";
 
 import { AuthError, sessionRequest } from "./auth.ts";
 
-test("auth requests send cookies and CSRF headers, without exposing tokens", async t => {
+test("auth requests send cookies and CSRF headers, without exposing tokens", async () => {
   const session = {
     user: { id: "123", email: "user@example.com" },
     csrfToken: "next-csrf",
@@ -12,13 +12,13 @@ test("auth requests send cookies and CSRF headers, without exposing tokens", asy
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { meta: { csrfToken: "csrf" } } },
   });
-  t.after(() => queryClient.clear());
-  const request = t.mock.method(
-    globalThis,
-    "fetch",
-    async (_url: RequestInfo | URL, _options?: RequestInit) =>
-      Response.json(session)
-  );
+  onTestFinished(() => queryClient.clear());
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(
+      async (_url: RequestInfo | URL, _options?: RequestInit) =>
+        Response.json(session)
+    );
 
   assert.deepEqual(
     await sessionRequest("/auth/user/password/sign_in", {
@@ -29,7 +29,7 @@ test("auth requests send cookies and CSRF headers, without exposing tokens", asy
     session
   );
 
-  const [url, options] = request.mock.calls[0].arguments;
+  const [url, options] = request.mock.calls[0];
   assert.equal(url, "/auth/user/password/sign_in");
   assert.deepEqual(options, {
     method: "POST",
@@ -46,18 +46,20 @@ test("auth requests send cookies and CSRF headers, without exposing tokens", asy
   });
 });
 
-test("session responses update CSRF metadata for queries and mutations", async t => {
+test("session responses update CSRF metadata for queries and mutations", async () => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { staleTime: 10_000 },
       mutations: { retry: false },
     },
   });
-  t.after(() => queryClient.clear());
+  onTestFinished(() => queryClient.clear());
   let revision = 0;
-  const request = t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ user: null, csrfToken: `csrf-${++revision}` })
-  );
+  const request = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () =>
+      Response.json({ user: null, csrfToken: `csrf-${++revision}` })
+    );
 
   await sessionRequest("/api/session", { queryClient });
   await sessionRequest("/auth/user/password/sign_in", {
@@ -68,7 +70,7 @@ test("session responses update CSRF metadata for queries and mutations", async t
 
   assert.deepEqual(
     request.mock.calls.map(
-      ({ arguments: [, options] }) =>
+      ([, options]) =>
         (options?.headers as Record<string, string>)["x-csrf-token"]
     ),
     [undefined, "csrf-1", "csrf-2"]
@@ -85,8 +87,8 @@ test("session responses update CSRF metadata for queries and mutations", async t
   assert.equal(queryClient.getDefaultOptions().mutations?.retry, false);
 });
 
-test("auth errors retain the safe server message", async t => {
-  t.mock.method(globalThis, "fetch", async () =>
+test("auth errors retain the safe server message", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     Response.json({ error: "Incorrect email or password" }, { status: 401 })
   );
   await assert.rejects(
@@ -95,13 +97,13 @@ test("auth errors retain the safe server message", async t => {
   );
 });
 
-test("validation errors preserve field messages", async t => {
+test("validation errors preserve field messages", async () => {
   const fields = {
     display_name: "Display name is required.",
     email:
       "An account with this email already exists. Sign in or reset your password.",
   };
-  t.mock.method(globalThis, "fetch", async () =>
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     Response.json(
       { error: "Check the highlighted fields.", fields },
       { status: 422 }
@@ -118,10 +120,8 @@ test("validation errors preserve field messages", async t => {
   );
 });
 
-test("an HTML error response produces a useful connection error", async t => {
-  t.mock.method(
-    globalThis,
-    "fetch",
+test("an HTML error response produces a useful connection error", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(
     async () =>
       new Response("<html>Unavailable</html>", {
         status: 503,
@@ -131,17 +131,15 @@ test("an HTML error response produces a useful connection error", async t => {
   await assert.rejects(sessionRequest("/api/session"), /server is unavailable/);
 });
 
-test("HTML CSRF errors ask the user to reload", async t => {
-  t.mock.method(
-    globalThis,
-    "fetch",
+test("HTML CSRF errors ask the user to reload", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(
     async () => new Response("<html>Forbidden</html>", { status: 403 })
   );
   await assert.rejects(sessionRequest("/api/session"), /session expired/);
 });
 
-test("expired CSRF sessions ask the user to reload", async t => {
-  t.mock.method(globalThis, "fetch", async () =>
+test("expired CSRF sessions ask the user to reload", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     Response.json({ errors: { detail: "Forbidden" } }, { status: 403 })
   );
   await assert.rejects(sessionRequest("/api/session"), /session expired/);
