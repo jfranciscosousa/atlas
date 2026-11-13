@@ -71,7 +71,9 @@ test("session responses update CSRF metadata for queries and mutations", async (
   assert.deepEqual(
     request.mock.calls.map(
       ([, options]) =>
-        (options?.headers as Record<string, string>)["x-csrf-token"]
+        (options?.headers as Record<string, string> | undefined)?.[
+          "x-csrf-token"
+        ]
     ),
     [undefined, "csrf-1", "csrf-2"]
   );

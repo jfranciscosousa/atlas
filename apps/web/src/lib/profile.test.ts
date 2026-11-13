@@ -25,7 +25,9 @@ test("profile queries use cookie authentication, CSRF, and separate user caches"
         assert.equal(options?.credentials, "same-origin");
         assert.equal(options?.cache, "no-store");
         assert.equal(
-          (options?.headers as Record<string, string>)["x-csrf-token"],
+          (options?.headers as Record<string, string> | undefined)?.[
+            "x-csrf-token"
+          ],
           "profile-csrf"
         );
         assert.equal(JSON.parse(options?.body as string).action, "get_profile");
@@ -75,7 +77,9 @@ test("profile mutations send the owner ID and preserve base64 and removal values
       assert.equal(body.action, "update_profile");
       assert.equal(body.identity, "owner");
       assert.equal(
-        (options?.headers as Record<string, string>)["x-csrf-token"],
+        (options?.headers as Record<string, string> | undefined)?.[
+          "x-csrf-token"
+        ],
         "csrf"
       );
       received.push(body.input);

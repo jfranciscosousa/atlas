@@ -2,12 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  CalendarPlusIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   GlobeIcon,
-  PencilLineIcon,
-  ScrollTextIcon,
   SearchIcon,
 } from "lucide-react";
 import {
@@ -39,7 +36,6 @@ import {
   isEntryKind,
   type EntryKind,
 } from "../lib/entry-kinds";
-import { formatExactly, formatWhen } from "../lib/entry-dates";
 import { useScopedSearch } from "../hooks/use-search";
 import { usePageTitle } from "../hooks/use-page-title";
 import {

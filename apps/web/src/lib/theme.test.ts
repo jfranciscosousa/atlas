@@ -27,6 +27,7 @@ function initClass(stored: string | null, prefersDark: boolean) {
     },
     style: {} as { colorScheme?: string },
   };
+  // oxlint-disable-next-line no-implied-eval -- runs the inline theme script that the root route ships
   new Function("localStorage", "matchMedia", "document", THEME_INIT_SCRIPT)(
     {
       getItem: (key: string) => (key === THEME_STORAGE_KEY ? stored : null),

@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "tsc --noEmit",
+    "check": "TSRS_FAST=1 oxlint --type-aware --type-check --deny-warnings",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
     "test": "vitest run",
@@ -47,7 +47,9 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
     "oxfmt": "^0.77.0",
+    "oxlint": "^1.93.0",
     "tailwindcss": "^4.3.5",
+    "tsrs": "0.25.0-ts7.1.0-beta",
     "typescript": "^7.0.2",
     "vite": "^8.3.6",
     "vitest": "^5.1.0"

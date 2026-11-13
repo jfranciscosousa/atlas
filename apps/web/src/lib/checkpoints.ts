@@ -29,7 +29,7 @@ export function parseCheckpointList(data: Raw): CheckpointList {
       id: String(row.id),
       revision: Number(row.revision),
       insertedAt: String(row.inserted_at),
-      preview: String(row.preview ?? ""),
+      preview: typeof row.preview === "string" ? row.preview : "",
     })),
   };
 }

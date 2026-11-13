@@ -4,6 +4,7 @@ export function safeRedirect(value: unknown): string | undefined {
     value.startsWith("/") &&
     !value.startsWith("//") &&
     !value.includes("\\") &&
+    // oxlint-disable-next-line no-control-regex -- a redirect target must not hold control characters
     !/[\u0000-\u0020\u007f]/.test(value)
     ? value
     : undefined;

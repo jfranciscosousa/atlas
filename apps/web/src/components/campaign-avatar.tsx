@@ -4,6 +4,7 @@ import { cn } from "cn";
 const HUES = [18, 160, 205, 255, 290, 335];
 const hueOf = (id: string) =>
   HUES[
+    // oxlint-disable-next-line no-misused-spread -- a campaign ID is an ASCII UUID
     [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) % HUES.length
   ];
 

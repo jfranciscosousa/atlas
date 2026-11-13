@@ -352,7 +352,7 @@ export default function RichTextEditor({
     onReplace(async markdown => {
       editor.replaceBlocks(
         editor.document,
-        await editor.tryParseMarkdownToBlocks(markdown)
+        editor.tryParseMarkdownToBlocks(markdown)
       );
     });
     return () => onReplace(undefined);

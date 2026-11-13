@@ -17,6 +17,7 @@
     "src",
     "vite.config.ts",
     "vitest.config.ts",
+    "scripts",
     "../../packages/api-client/src"
   ]
 }

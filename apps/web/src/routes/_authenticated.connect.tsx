@@ -9,7 +9,7 @@ import { Alert, AlertDescription } from "../components/ui/alert";
 
 export const Route = createFileRoute("/_authenticated/connect")({
   validateSearch: (search: Record<string, unknown>) => ({
-    client_id: String(search.client_id ?? ""),
+    client_id: typeof search.client_id === "string" ? search.client_id : "",
   }),
   component: Connect,
 });

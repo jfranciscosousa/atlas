@@ -21,7 +21,7 @@ test("an upload posts multipart with the CSRF token and returns a stable referen
   assert.equal(init?.method, "POST");
   assert.equal(init?.credentials, "same-origin");
   assert.equal(
-    (init?.headers as Record<string, string>)["x-csrf-token"],
+    (init?.headers as Record<string, string> | undefined)?.["x-csrf-token"],
     "csrf"
   );
   assert.ok(init?.body instanceof FormData);
