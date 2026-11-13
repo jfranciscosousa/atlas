@@ -114,6 +114,37 @@ defmodule Atlas.Search.ProjectionTest do
     assert ids(ctx.gm, "moonwell") == [exact.id, longer.id, near.id, session.id]
   end
 
+  test "a title that starts with the query ranks before a shorter title that only contains it",
+       ctx do
+    note = fn title ->
+      Ash.create!(Note, %{campaign_id: ctx.campaign.id, title: title}, actor: ctx.gm)
+    end
+
+    contains = note.("Old Moonwell")
+    starts = note.("Moonwell Ruins")
+
+    assert ids(ctx.gm, "moonwell") == [starts.id, contains.id]
+  end
+
+  test "a snippet is a window around the first match, marked where the text is cut", ctx do
+    filler = String.duplicate("lorem ", 70)
+    early = Ash.create!(Session, %{campaign_id: ctx.campaign.id}, actor: ctx.gm)
+    late = Ash.create!(Session, %{campaign_id: ctx.campaign.id}, actor: ctx.gm)
+    save_section!(Session, early.id, :log, [paragraph("Moonwell " <> filler)], ctx.gm)
+    save_section!(Session, late.id, :log, [paragraph(filler <> "Moonwell")], ctx.gm)
+
+    snippets =
+      Map.new(search(ctx.gm, "moonwell", %{}).hits, fn hit ->
+        [%{blocks: [%{text: text}]}] = hit.sections
+        {hit.id, text}
+      end)
+
+    assert String.starts_with?(snippets[early.id], "Moonwell lorem")
+    assert String.ends_with?(snippets[early.id], "…")
+    assert String.starts_with?(snippets[late.id], "…")
+    assert String.ends_with?(snippets[late.id], "Moonwell")
+  end
+
   test "failed and stale saves leave the projection unchanged", ctx do
     save_section!(Session, ctx.session.id, :log, [paragraph("Sapphire")], ctx.gm)
     before = section(ctx.session.id, :log)
