@@ -44,6 +44,7 @@ defmodule Atlas.MixProject do
       {:bcrypt_elixir, "~> 3.0"},
       {:picosat_elixir, "~> 0.2"},
       {:sourceror, "~> 1.8", only: [:dev, :test]},
+      {:muex, "~> 0.13.1", only: [:dev, :test], runtime: false},
       {:oban, "~> 2.0"},
       {:ash_typescript, "~> 0.19"},
       {:usage_rules, "~> 1.3", only: [:dev]},
@@ -91,7 +92,19 @@ defmodule Atlas.MixProject do
         "format",
         "atlas.check_migrations",
         "test"
-      ]
+      ],
+      mutation: &mutation/1
     ]
+  end
+
+  # Mutation testing pilot: run by hand or on a schedule, never in precommit.
+  # Muex runs each mutant in a /tmp sandbox that symlinks config/, so
+  # config/worktree.exs finds no .git file there and would pick the main
+  # checkout's atlas_test database. config/test.exs appends
+  # MIX_TEST_PARTITION to the database name, so this restores the worktree's.
+  defp mutation(args) do
+    {suffix, _} = Code.eval_file("config/worktree.exs")
+    System.put_env("MIX_TEST_PARTITION", suffix)
+    Mix.Task.run("muex", args)
   end
 end
