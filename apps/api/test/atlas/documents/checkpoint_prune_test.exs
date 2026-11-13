@@ -39,10 +39,6 @@ defmodule Atlas.Documents.CheckpointPruneTest do
   defp image_stored?(image),
     do: Ash.get(Image, image.id, authorize?: false, not_found_error?: false) != {:ok, nil}
 
-  test "retention is 30 days" do
-    assert CheckpointPrune.retention_days() == 30
-  end
-
   test "deletes checkpoints older than 30 days and keeps newer ones", ctx do
     old = checkpoint!(ctx, "Old")
     recent = checkpoint!(ctx, "Recent")
