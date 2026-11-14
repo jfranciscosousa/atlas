@@ -84,6 +84,10 @@ jobs:
         working-directory: apps/api
         run: mix deps.get
 
+      - name: Run Credo
+        working-directory: apps/api
+        run: mix credo --strict
+
       - name: Run tests
         working-directory: apps/api
         run: mix test

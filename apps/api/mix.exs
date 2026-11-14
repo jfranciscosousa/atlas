@@ -44,6 +44,8 @@ defmodule Atlas.MixProject do
       {:bcrypt_elixir, "~> 3.0"},
       {:picosat_elixir, "~> 0.2"},
       {:sourceror, "~> 1.8", only: [:dev, :test]},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:ash_credo, "~> 0.19", only: [:dev, :test], runtime: false},
       {:muex, "~> 0.13.1", only: [:dev, :test], runtime: false},
       {:oban, "~> 2.0"},
       {:ash_typescript, "~> 0.19"},
@@ -90,6 +92,7 @@ defmodule Atlas.MixProject do
         "compile --warnings-as-errors",
         "deps.unlock --unused",
         "format",
+        "credo --strict",
         "atlas.check_migrations",
         "test"
       ],
