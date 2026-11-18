@@ -137,11 +137,4 @@ use GitHub Issues or any other tracker. The repository is the only source of tru
 Atlas is one app with one glossary: `GLOSSARY.md` at the repository root. Read it before work.
 Use its terms in code and tests. When a new term is resolved, add it there.
 
-## Runtime and dependency maintenance
-
-- Keep these in step: `mise.toml`, the Dockerfiles, `docker-compose.yml`, the CI workflows, and the pnpm pin in `package.json`. This covers Node, pnpm, Elixir, Erlang, and PostgreSQL.
-- Production runs on Coolify with Docker compose. Docker can be missing in an agent environment. Then report that container builds were not verified.
-- Open audit findings (last checked 2026-11-08). Update this list when it changes:
-  - `assent` 0.2.13: Ash Authentication blocks 0.4.0. This leaves a critical Apple sign-in advisory. Apple sign-in is off. Update `assent` when Ash Authentication allows it.
-  - `minimatch` 10.2.6: the shadcn dependency chain blocks the fixed major version.
-  - `deepmerge` 4.3.1: no fixed version exists.
+[Runtime and dependency maintenance](docs/maintenance.md): Read before updates or dependency audits.
