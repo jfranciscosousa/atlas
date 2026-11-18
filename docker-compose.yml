@@ -2,7 +2,7 @@
 # For a local run, copy .env.example to .env and add docker-compose.local.yml.
 services:
   db:
-    image: postgres:18.6-alpine
+    image: postgres:18.7-alpine
     environment:
       POSTGRES_USER: atlas
       POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
