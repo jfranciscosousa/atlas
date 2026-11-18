@@ -137,15 +137,4 @@ use GitHub Issues or any other tracker. The repository is the only source of tru
 Atlas is one app with one glossary: `GLOSSARY.md` at the repository root. Read it before work.
 Use its terms in code and tests. When a new term is resolved, add it there.
 
-## Runtime and dependency maintenance
-
-- Keep these in step: `mise.toml`, the Dockerfiles, `docker-compose.yml`, the CI workflows, and the pnpm pin in `package.json`. This covers Node, pnpm, Elixir, Erlang, and PostgreSQL.
-- Production runs on Coolify with Docker compose. Docker can be missing in an agent environment. Then report that container builds were not verified.
-- The Docker builders pre-seed the `y_ex` and `vix` NIF caches. Both downloads worked with empty caches on the local host. Remove the workaround only after both container builds work without it (checked 2026-11-18).
-- `tsrs` has no stable release for the oxlint type checker. Keep the beta until a stable release works (checked 2026-11-18).
-- BlockNote pins `lib0` to an older RC. Rolldown pins the `@emnapi` WASM packages to an older beta. Babel uses prereleases of `gensync` and `@jridgewell/gen-mapping`. Recheck when the parent packages accept newer releases (checked 2026-11-18).
-- Open audit findings (checked 2026-11-18):
-  - `assent` 0.2.13 (critical, GHSA-9fr5-g44g-9526): Ash Authentication 4.15.1 requires Assent below 0.3.0. The dependency ships in the API, but Atlas does not configure Apple sign-in. Recheck when Ash Authentication allows the fixed release.
-  - `minimatch` 10.2.6 (moderate, GHSA-g3hv-75wg-m249): shadcn and Stryker require 10.x. Recheck when both accept 11.0.1 or later. Build and test only.
-  - `qs` 6.15.1 (moderate, GHSA-q8mj-m7cp-5q26, GHSA-x5fp-wj9c-mxmx, GHSA-4mjr-xmp4-gh2g, GHSA-6pq8-jhm2-2vcw): Stryker requires `typed-rest-client` 2.3.x, which pins `qs`. Recheck when that chain accepts 6.16.1 or later. Test only.
-  - `picomatch` 2.3.2 and 4.0.7 (high, GHSA-fc5q-39xc-vjpf): no fixed release. The paths go through shadcn and the TanStack/Vite build tools, not the deployed SPA. Recheck when a fix ships.
+[Runtime and dependency maintenance](docs/maintenance.md): Read before updates or dependency audits.
