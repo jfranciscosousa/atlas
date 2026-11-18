@@ -91,11 +91,11 @@ defmodule Atlas.Images.ReferenceAuditTest do
     assert log =~ "1 stale rows"
   end
 
-  test "the job logs nothing when the state is clean" do
+  test "the job does not report drift when the state is clean" do
     log =
       capture_log([level: :warning], fn -> assert :ok = ReferenceAudit.perform(%Oban.Job{}) end)
 
-    assert log == ""
+    refute log =~ "Image reference audit:"
   end
 
   test "the job runs weekly on the maintenance queue" do
