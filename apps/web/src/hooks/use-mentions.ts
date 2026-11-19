@@ -18,13 +18,21 @@ import { buildEntries, describeMention } from "../lib/mentions.ts";
 export function useMentionEntries(campaignId: string | undefined) {
   const id = campaignId ?? "";
   const asPlayer = usePreview();
+  // Note lists use the GM's access in preview. Do not expose more notes there.
+  const includeSessionNotes = !asPlayer;
   const [characters, sessions, notes, archived, entries, archivedWorld] =
     useQueries({
       queries: [
         { ...charactersQueryOptions(id), enabled: !!campaignId },
         { ...sessionsQueryOptions(id), enabled: !!campaignId },
-        { ...notesQueryOptions(id), enabled: !!campaignId },
-        { ...notesQueryOptions(id, true), enabled: !!campaignId },
+        {
+          ...notesQueryOptions(id, false, includeSessionNotes),
+          enabled: !!campaignId,
+        },
+        {
+          ...notesQueryOptions(id, true, includeSessionNotes),
+          enabled: !!campaignId,
+        },
         { ...entriesQueryOptions(id, { asPlayer }), enabled: !!campaignId },
         {
           ...entriesQueryOptions(id, { archived: true, asPlayer }),
