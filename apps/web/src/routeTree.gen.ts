@@ -21,6 +21,7 @@ import { Route as GuestResetRouteImport } from './routes/_guest.reset'
 import { Route as GuestSignInRouteImport } from './routes/_guest.sign-in'
 import { Route as AuthenticatedCampaignsIndexRouteImport } from './routes/_authenticated.campaigns.index'
 import { Route as AuthenticatedCampaignsCampaignIdRouteImport } from './routes/_authenticated.campaigns.$campaignId'
+import { Route as AuthenticatedImageUploadUploadIdRouteImport } from './routes/_authenticated.image-upload.$uploadId'
 import { Route as AuthenticatedJoinTokenRouteImport } from './routes/_authenticated.join.$token'
 import { Route as AuthenticatedSkillsIndexRouteImport } from './routes/_authenticated.skills.index'
 import { Route as AuthenticatedSkillsSkillIdRouteImport } from './routes/_authenticated.skills.$skillId'
@@ -95,6 +96,12 @@ const AuthenticatedCampaignsCampaignIdRoute =
   AuthenticatedCampaignsCampaignIdRouteImport.update({
     id: '/campaigns/$campaignId',
     path: '/campaigns/$campaignId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedImageUploadUploadIdRoute =
+  AuthenticatedImageUploadUploadIdRouteImport.update({
+    id: '/image-upload/$uploadId',
+    path: '/image-upload/$uploadId',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
 const AuthenticatedJoinTokenRoute = AuthenticatedJoinTokenRouteImport.update({
@@ -201,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/reset': typeof GuestResetRoute
   '/sign-in': typeof GuestSignInRoute
   '/campaigns/$campaignId': typeof AuthenticatedCampaignsCampaignIdRoute
+  '/image-upload/$uploadId': typeof AuthenticatedImageUploadUploadIdRoute
   '/join/$token': typeof AuthenticatedJoinTokenRoute
   '/skills/$skillId': typeof AuthenticatedSkillsSkillIdRoute
   '/claim/$token': typeof PublicClaimTokenRoute
@@ -228,6 +236,7 @@ export interface FileRoutesByTo {
   '/reset': typeof GuestResetRoute
   '/sign-in': typeof GuestSignInRoute
   '/campaigns/$campaignId': typeof AuthenticatedCampaignsCampaignIdRoute
+  '/image-upload/$uploadId': typeof AuthenticatedImageUploadUploadIdRoute
   '/join/$token': typeof AuthenticatedJoinTokenRoute
   '/skills/$skillId': typeof AuthenticatedSkillsSkillIdRoute
   '/claim/$token': typeof PublicClaimTokenRoute
@@ -259,6 +268,7 @@ export interface FileRoutesById {
   '/_guest/sign-in': typeof GuestSignInRoute
   '/_guest/': typeof GuestIndexRoute
   '/_authenticated/campaigns/$campaignId': typeof AuthenticatedCampaignsCampaignIdRoute
+  '/_authenticated/image-upload/$uploadId': typeof AuthenticatedImageUploadUploadIdRoute
   '/_authenticated/join/$token': typeof AuthenticatedJoinTokenRoute
   '/_authenticated/skills/$skillId': typeof AuthenticatedSkillsSkillIdRoute
   '/_public/claim/$token': typeof PublicClaimTokenRoute
@@ -288,6 +298,7 @@ export interface FileRouteTypes {
     | '/reset'
     | '/sign-in'
     | '/campaigns/$campaignId'
+    | '/image-upload/$uploadId'
     | '/join/$token'
     | '/skills/$skillId'
     | '/claim/$token'
@@ -315,6 +326,7 @@ export interface FileRouteTypes {
     | '/reset'
     | '/sign-in'
     | '/campaigns/$campaignId'
+    | '/image-upload/$uploadId'
     | '/join/$token'
     | '/skills/$skillId'
     | '/claim/$token'
@@ -345,6 +357,7 @@ export interface FileRouteTypes {
     | '/_guest/sign-in'
     | '/_guest/'
     | '/_authenticated/campaigns/$campaignId'
+    | '/_authenticated/image-upload/$uploadId'
     | '/_authenticated/join/$token'
     | '/_authenticated/skills/$skillId'
     | '/_public/claim/$token'
@@ -454,6 +467,13 @@ declare module '@tanstack/react-router' {
       path: '/campaigns/$campaignId'
       fullPath: '/campaigns/$campaignId'
       preLoaderRoute: typeof AuthenticatedCampaignsCampaignIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/image-upload/$uploadId': {
+      id: '/_authenticated/image-upload/$uploadId'
+      path: '/image-upload/$uploadId'
+      fullPath: '/image-upload/$uploadId'
+      preLoaderRoute: typeof AuthenticatedImageUploadUploadIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/join/$token': {
@@ -576,6 +596,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedCampaignsCampaignIdRoute: typeof AuthenticatedCampaignsCampaignIdRoute
+  AuthenticatedImageUploadUploadIdRoute: typeof AuthenticatedImageUploadUploadIdRoute
   AuthenticatedJoinTokenRoute: typeof AuthenticatedJoinTokenRoute
   AuthenticatedSkillsSkillIdRoute: typeof AuthenticatedSkillsSkillIdRoute
   AuthenticatedCampaignsIndexRoute: typeof AuthenticatedCampaignsIndexRoute
@@ -597,6 +618,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedCampaignsCampaignIdRoute: AuthenticatedCampaignsCampaignIdRoute,
+  AuthenticatedImageUploadUploadIdRoute: AuthenticatedImageUploadUploadIdRoute,
   AuthenticatedJoinTokenRoute: AuthenticatedJoinTokenRoute,
   AuthenticatedSkillsSkillIdRoute: AuthenticatedSkillsSkillIdRoute,
   AuthenticatedCampaignsIndexRoute: AuthenticatedCampaignsIndexRoute,

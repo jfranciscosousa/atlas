@@ -10,8 +10,11 @@ defmodule AtlasWeb.Plugs.McpAuth do
 
   def call(conn, _opts) do
     with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
-         {:ok, user} <- Atlas.Mcp.OAuth.authenticate(token) do
-      Ash.PlugHelpers.set_actor(conn, user)
+         {:ok, user, grant_id} <- Atlas.Mcp.OAuth.authenticate(token) do
+      conn
+      |> Ash.PlugHelpers.set_actor(user)
+      |> Ash.PlugHelpers.set_context(%{mcp_grant_id: grant_id})
+      |> put_resp_header("cache-control", "no-store")
     else
       _ ->
         metadata =

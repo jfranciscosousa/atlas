@@ -41,10 +41,17 @@ defmodule Atlas.Images.Image do
       run Atlas.Images.Image.UploadFromUrl
     end
 
-    # Stores an image sent as base64 text. Used by the MCP tools.
-    action :upload_from_base64, :map do
-      argument :data, :string, allow_nil?: false
-      run Atlas.Images.Image.UploadFromBase64
+    action :begin_upload, :map do
+      argument :kind, :string, allow_nil?: false
+      argument :id, :uuid, allow_nil?: false
+      argument :section, :string, allow_nil?: false
+      argument :request_id, :uuid, allow_nil?: false
+      run Atlas.Images.Image.BeginUpload
+    end
+
+    action :get_upload, :map do
+      argument :upload_id, :uuid, allow_nil?: false
+      run Atlas.Images.Image.GetUpload
     end
 
     action :signed_url, :string do
@@ -70,7 +77,7 @@ defmodule Atlas.Images.Image do
     end
 
     # `Uploads` checks the create rule before it does any work.
-    policy action([:upload_from_url, :upload_from_base64]) do
+    policy action([:upload_from_url, :begin_upload, :get_upload]) do
       authorize_if always()
     end
 

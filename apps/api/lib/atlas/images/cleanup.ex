@@ -14,6 +14,7 @@ defmodule Atlas.Images.Cleanup do
   @impl Oban.Worker
   def perform(%Oban.Job{}) do
     started = System.monotonic_time(:millisecond)
+    :ok = Atlas.Images.UploadRequests.prune_expired()
 
     %{rows: rows} =
       Repo.query!("""

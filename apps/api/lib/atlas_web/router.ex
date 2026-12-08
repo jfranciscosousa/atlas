@@ -75,8 +75,9 @@ defmodule AtlasWeb.Router do
         :set_entry_hidden,
         :archive_entry,
         :restore_entry,
+        :begin_image_upload,
+        :get_image_upload,
         :upload_image,
-        :upload_image_data,
         :edit_blocks,
         :read_blocks,
         :list_checkpoints,
@@ -102,6 +103,8 @@ defmodule AtlasWeb.Router do
     post "/rpc/validate", AshTypescriptRpcController, :validate
 
     post "/api/images", ImageUploadController, :create
+    get "/api/image-uploads/:id", McpImageUploadController, :show
+    post "/api/image-uploads/:id", McpImageUploadController, :browser_upload
 
     # The consent page of the web app posts the decision here.
     post "/oauth/authorize", OAuthController, :decide
@@ -112,6 +115,10 @@ defmodule AtlasWeb.Router do
         AshAuthentication.Strategy.method_for_phase(strategy, phase) == :post do
       post "/auth" <> path, AuthController, {:user, name, phase}, private: %{strategy: strategy}
     end
+  end
+
+  scope "/", AtlasWeb do
+    post "/api/image-uploads/:id/file", McpImageUploadController, :local_upload
   end
 
   # Signed-URL delivery. The URL is the credential, so there is no session or JSON negotiation.

@@ -386,39 +386,9 @@ defmodule AtlasWeb.McpToolsTest do
     end
   end
 
-  test "upload_image_data stores a base64 image and refuses bad input", ctx do
-    png = Atlas.ImageFixtures.png()
-
-    for data <- [Base.encode64(png), "data:image/png;base64," <> Base.encode64(png)] do
-      assert %{"id" => id, "block" => %{"type" => "image", "props" => %{"url" => url}}} =
-               ok!(ctx.token, "upload_image_data", %{input: %{data: data}})
-
-      assert url == "atlas-image:#{id}"
-
-      assert Ash.get!(Atlas.Images.Image, id, authorize?: false).content_type == "image/webp"
-    end
-
-    assert {true, message} = call(ctx.token, "upload_image_data", %{input: %{data: "%%%"}})
-    assert message =~ "base64"
-
-    assert {true, message} =
-             call(ctx.token, "upload_image_data", %{input: %{data: Base.encode64("not an image")}})
-
-    assert message =~ "image"
-
-    # Someone who plays in no campaign cannot store images.
-    outsider = Fixtures.user()
-
-    assert {true, _} =
-             call(token_for(outsider), "upload_image_data", %{input: %{data: Base.encode64(png)}})
-  end
-
   describe "read, change and write back" do
     setup ctx do
-      %{"id" => image} =
-        ok!(ctx.token, "upload_image_data", %{
-          input: %{data: Base.encode64(Atlas.ImageFixtures.png())}
-        })
+      image = Fixtures.uploaded_image(ctx.gm, false).id
 
       blocks = [
         %{id: "h1", type: "heading", props: %{level: 1}, content: "Act one"},
@@ -876,10 +846,7 @@ defmodule AtlasWeb.McpToolsTest do
 
   describe "tables and image layout" do
     setup ctx do
-      %{"id" => image} =
-        ok!(ctx.token, "upload_image_data", %{
-          input: %{data: Base.encode64(Atlas.ImageFixtures.png())}
-        })
+      image = Fixtures.uploaded_image(ctx.gm, false).id
 
       cell = fn text, styles -> [%{type: "text", text: text, styles: styles}] end
 
@@ -1043,10 +1010,7 @@ defmodule AtlasWeb.McpToolsTest do
     setup ctx do
       {player, character} = join_player(ctx)
 
-      %{"id" => image} =
-        ok!(ctx.token, "upload_image_data", %{
-          input: %{data: Base.encode64(Atlas.ImageFixtures.png())}
-        })
+      image = Fixtures.uploaded_image(ctx.gm, false).id
 
       vault =
         Ash.create!(

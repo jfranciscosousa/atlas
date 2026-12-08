@@ -168,7 +168,7 @@ defmodule Atlas.Mcp.OAuth do
     end
   end
 
-  @doc "Returns `{:ok, user}` for a live access token."
+  @doc "Returns the account and connection ID for a live access token."
   def authenticate(token) do
     now = DateTime.utc_now()
 
@@ -184,7 +184,7 @@ defmodule Atlas.Mcp.OAuth do
 
       grant ->
         Ash.update!(grant, %{}, action: :touch, authorize?: false)
-        {:ok, grant.user}
+        {:ok, grant.user, grant.id}
     end
   end
 
