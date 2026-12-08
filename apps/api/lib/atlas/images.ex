@@ -10,13 +10,16 @@ defmodule Atlas.Images do
   end
 
   tools do
+    tool :begin_image_upload, Atlas.Images.Image, :begin_upload,
+      description: Atlas.Mcp.Guide.begin_image_upload()
+
+    tool :get_image_upload, Atlas.Images.Image, :get_upload,
+      description:
+        "Check the upload_id from begin_image_upload. When status is ready, use its block with edit_blocks. After a lost transfer response, check status before you retry."
+
     tool :upload_image, Atlas.Images.Image, :upload_from_url,
       description:
-        "Store an image from a public http(s) URL. Returns its id and the image block to put in text with edit_blocks."
-
-    tool :upload_image_data, Atlas.Images.Image, :upload_from_base64,
-      description:
-        "Store an image that you hold as base64 text (for example one the user attached), when it has no public URL. Up to about 6 MB; use upload_image with a URL for larger ones. Returns its id and the image block to put in text with edit_blocks."
+        "Import an image that is already public at an HTTP(S) URL. For any local, attached, private, or generated file use begin_image_upload instead. Never publish a file to use this tool. Returns the Atlas image block."
   end
 
   resources do

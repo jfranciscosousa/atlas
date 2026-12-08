@@ -34,6 +34,8 @@ defmodule AtlasWeb.Endpoint do
   # Disabled at runtime by default; reserved backend paths always pass through.
   plug AtlasWeb.Plugs.Frontend
 
+  plug AtlasWeb.Plugs.ImageUploadAuth
+
   plug Plug.Parsers,
     # Multipart carries image uploads: 25 MB plus form overhead.
     parsers: [:urlencoded, {:multipart, length: 27_000_000}, :json],

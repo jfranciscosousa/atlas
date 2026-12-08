@@ -7,25 +7,60 @@ defmodule Atlas.Images.Uploads do
   alias Atlas.Images.{Image, Processor}
 
   @spec upload_image(Atlas.Accounts.User.t(), Path.t()) ::
-          {:ok, Image.t()} | {:error, :not_found | Processor.error()}
+          {:ok, Image.t()}
+          | {:error, :not_found | :storage_failed | :record_failed | Processor.error()}
   def upload_image(actor, path) do
     with true <- Ash.can?({Image, :create}, actor) || {:error, :not_found},
          :ok <- check_size(path),
-         {:ok, processed} <- path |> File.read!() |> Processor.process(),
-         key = "images/#{Ecto.UUID.generate()}.webp",
-         :ok <- Atlas.Storage.put(key, processed.webp, "image/webp") do
-      Ash.create(
-        Image,
-        %{
-          storage_key: key,
-          byte_size: byte_size(processed.webp),
-          width: processed.width,
-          height: processed.height,
-          animated: processed.animated?
-        },
-        actor: actor
-      )
+         {:ok, bytes} <- read(path),
+         {:ok, processed} <- Processor.process(bytes) do
+      store(actor, processed)
     end
+  end
+
+  defp read(path) do
+    case File.read(path) do
+      {:ok, bytes} -> {:ok, bytes}
+      {:error, _} -> {:error, :unreadable}
+    end
+  end
+
+  defp store(actor, processed) do
+    key = "images/#{Ecto.UUID.generate()}.webp"
+
+    case Atlas.Storage.put(key, processed.webp, "image/webp") do
+      :ok -> create_record(actor, key, processed)
+      {:error, _} -> {:error, :storage_failed}
+    end
+  end
+
+  defp create_record(actor, key, processed) do
+    attrs = %{
+      storage_key: key,
+      byte_size: byte_size(processed.webp),
+      width: processed.width,
+      height: processed.height,
+      animated: processed.animated?
+    }
+
+    case Ash.create(Image, attrs, actor: actor) do
+      {:ok, image} ->
+        {:ok, image}
+
+      {:error, _} ->
+        Atlas.Storage.delete(key)
+        {:error, :record_failed}
+    end
+  end
+
+  def result(image) do
+    %{
+      id: image.id,
+      width: image.width,
+      height: image.height,
+      animated: image.animated,
+      block: %{type: "image", props: %{url: "atlas-image:#{image.id}"}}
+    }
   end
 
   defp check_size(path) do

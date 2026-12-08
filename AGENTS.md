@@ -129,6 +129,10 @@ use GitHub Issues or any other tracker. The repository is the only source of tru
   asserts that the path returns no hidden entry, no archived entry, and no secret notes. Register
   the path in that resource's surface coverage test; it fails until you do. A path without that
   test is incomplete.
+- Image access: A signed-in account that knows an image's random UUID may get a short-lived
+  signed download URL, even if the image appears only in a GM-only section. This is intentional.
+  A restricted section must not disclose its image IDs or URLs to readers who cannot read that
+  section. MCP image uploads do not require a change to this read policy.
 - Every rich-text field behaves the same: one editor, one image behavior, one autosave path.
   Do not build a variant with fewer features.
 

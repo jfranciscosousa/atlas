@@ -71,7 +71,8 @@ defmodule Atlas.Mcp.Guide do
         Reading adds a read-only "label" with the name that you may see: leave it out
         when you write.
     A "\\n" in text is a line break. image and divider blocks have no content. An image is
-    {"type":"image","props":{"url":"atlas-image:<id>","caption":"..."}}; upload_image gives the id.
+    {"type":"image","props":{"url":"atlas-image:<id>","caption":"..."}}. For local, attached, private
+    or generated files use begin_image_upload, then get_image_upload for the block.
     A table has content {"type":"tableContent","rows":[{"cells":[[text nodes],[text nodes]]}]}.
     children is a list of blocks nested under the block (list items, toggles).
     Reading also gives each block a "hash": it changes when the block's own content changes.
@@ -306,7 +307,41 @@ defmodule Atlas.Mcp.Guide do
     A skill is a name, a description that says when to use it, and a body. Read the body with
     get_skill. Skills are private to the GM: never reveal them to players.
 
+    For local, attached, private or generated images, call begin_image_upload. Send the actual
+    file directly to Atlas as multipart. Never pass Base64, image bytes or a local path as an
+    MCP argument. Never publish the file to get a URL or ask the user to upload it. Call
+    get_image_upload for the block, then insert it with edit_blocks. Use upload_image only
+    for an image that is already public.
+
     #{audience_rule()}\
+    """
+  end
+
+  @doc "The description of `begin_image_upload`."
+  def begin_image_upload do
+    """
+    Start here for every local, attached, private or generated image. Never encode the file as
+    Base64 or publish it. Pass kind, id and section as in edit_blocks and a new UUID request_id.
+    Reuse request_id only when retrying the same start request.
+
+    If you can read the file and make HTTP requests, POST multipart/form-data to upload.url.
+    Attach the file in the form field named file. Use upload.bearer_token in the Authorization
+    header as Bearer, not your MCP OAuth token. Send it only to the returned Atlas origin and
+    never follow redirects. Treat the upload credential as a secret. Anyone who obtains it
+    before it expires can submit a file to this request, but cannot read or embed the image.
+    Do not print the credential, put it in chat or saved files, or enable shell or HTTP tracing.
+    If your host records tool inputs and results, those traces may contain the credential.
+    Do not share those traces while the credential is valid. Send the file with:
+    printf 'Authorization: Bearer %s\\n' "$ATLAS_UPLOAD_TOKEN" |
+      curl --disable --silent --show-error --fail-with-body --header @- --form "file=@$FILE" "$UPLOAD_URL"
+    Set ATLAS_UPLOAD_TOKEN, FILE and UPLOAD_URL from the tool result and the chosen local file.
+    An HTTP 204 means success.
+
+    If your client cannot read the file and send multipart requests, report that it cannot
+    upload the file. Do not start a request or ask the user to transfer the file.
+
+    Call get_image_upload with upload_id to get the block, then use edit_blocks on the target
+    section. A processing result means check later, not start a second upload.
     """
   end
 
