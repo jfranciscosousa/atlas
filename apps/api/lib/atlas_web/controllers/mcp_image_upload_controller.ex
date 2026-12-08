@@ -3,27 +3,6 @@ defmodule AtlasWeb.McpImageUploadController do
 
   alias Atlas.Images.UploadRequests
 
-  plug :merge_resp_headers, [{"cache-control", "no-store"}]
-
-  def show(conn, %{"id" => id}) do
-    with %Atlas.Accounts.User{} = actor <- conn.assigns[:current_user],
-         {:ok, upload, _} <- UploadRequests.authorize(id, actor),
-         false <- UploadRequests.expired?(upload) do
-      json(conn, %{complete: not is_nil(upload.image_id)})
-    else
-      _ -> error(conn, :not_found, "Upload request not found or expired.")
-    end
-  end
-
-  def browser_upload(conn, %{"id" => id} = params) do
-    with %Atlas.Accounts.User{} = actor <- conn.assigns[:current_user],
-         {:ok, upload, _} <- UploadRequests.authorize(id, actor) do
-      transfer(conn, params, upload, actor)
-    else
-      _ -> error(conn, :not_found, "Upload request not found or expired.")
-    end
-  end
-
   def local_upload(%{assigns: %{image_upload: {upload, actor}}} = conn, params),
     do: transfer(conn, params, upload, actor)
 
@@ -72,7 +51,7 @@ defmodule AtlasWeb.McpImageUploadController do
   end
 
   defp transfer(conn, _params, _upload, _actor),
-    do: error(conn, :unprocessable_entity, "Choose an image file.")
+    do: error(conn, :unprocessable_entity, "Send the image in the multipart file field.")
 
   defp error(conn, status, message), do: conn |> put_status(status) |> json(%{error: message})
 end

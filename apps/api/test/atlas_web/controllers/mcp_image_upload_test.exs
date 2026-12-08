@@ -3,7 +3,7 @@ defmodule AtlasWeb.McpImageUploadTest do
 
   import Atlas.ImageFixtures
   import AtlasWeb.McpHelpers
-  import AtlasWeb.RpcHelpers, only: [csrf: 1, register: 2, rpc: 3]
+  import AtlasWeb.RpcHelpers, only: [register: 2, rpc: 3]
 
   alias Atlas.Fixtures
   alias Atlas.Images.UploadRequest
@@ -43,6 +43,7 @@ defmodule AtlasWeb.McpImageUploadTest do
     inputs = inputs(ctx)
     upload = start(ctx, inputs)
     assert upload == start(ctx, inputs)
+    refute Map.has_key?(upload, "browser_url")
     assert %{"status" => "pending"} = status(ctx.token, upload)
 
     image = encode(solid(64, 48, [1, 2, 3]), ".jpg")
@@ -85,27 +86,12 @@ defmodule AtlasWeb.McpImageUploadTest do
     assert {true, _} = call(token_for(ctx.gm), "get_image_upload", status_input(upload))
   end
 
-  test "the upload page accepts multipart only from the same signed-in account", ctx do
+  test "a signed-in Atlas session does not replace the scoped upload credential", ctx do
     upload = start(ctx, inputs(ctx))
-    path = "/api/image-uploads/#{upload["upload_id"]}"
-    other = register(build_conn(), "different-image-account@example.com")
-    assert build_conn() |> get(path) |> json_response(404)
-    assert other |> recycle() |> get(path) |> json_response(404)
-    assert ctx.gm_conn |> recycle() |> get(path) |> json_response(200) == %{"complete" => false}
+    path = URI.parse(upload["upload"]["url"]).path
 
-    {session, csrf_token} = csrf(ctx.gm_conn)
-    image = encode(solid(64, 48, [1, 2, 3]), ".webp")
-    session = session |> recycle() |> put_private(:plug_skip_csrf_protection, false)
-
-    assert_error_sent 403, fn -> multipart(session, path, image) end
-
-    session
-    |> put_req_header("x-csrf-token", csrf_token)
-    |> multipart(path, image)
-    |> response(204)
-
-    assert %{"status" => "ready"} = status(ctx.token, upload)
-    assert ctx.gm_conn |> recycle() |> get(path) |> json_response(200) == %{"complete" => true}
+    assert ctx.gm_conn |> recycle() |> multipart(path, png()) |> json_response(401)
+    assert %{"status" => "pending"} = status(ctx.token, upload)
   end
 
   test "the credential authorizes only its upload and is revoked with the connection", ctx do
@@ -145,7 +131,7 @@ defmodule AtlasWeb.McpImageUploadTest do
     assert %{"status" => "failed", "error" => "too_large"} = status(ctx.token, upload)
   end
 
-  test "an expired request cannot accept bytes by either upload path", ctx do
+  test "an expired request cannot accept bytes", ctx do
     upload = start(ctx, inputs(ctx))
     request = Repo.get!(UploadRequest, upload["upload_id"])
 
@@ -155,9 +141,6 @@ defmodule AtlasWeb.McpImageUploadTest do
 
     assert %{"status" => "expired"} = status(ctx.token, upload)
     assert %{"error" => _} = transfer(upload, png()) |> json_response(401)
-
-    path = "/api/image-uploads/#{upload["upload_id"]}"
-    assert ctx.gm_conn |> recycle() |> get(path) |> json_response(404)
   end
 
   test "concurrent transfers resolve to one image", ctx do

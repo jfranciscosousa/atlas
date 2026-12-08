@@ -46,7 +46,7 @@ defmodule Atlas.Images.UploadRequests do
     end
   end
 
-  def authorize(id, actor) do
+  defp authorize(id, actor) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          %UploadRequest{} = upload <- Repo.get(UploadRequest, id),
          {:ok, grant} <- Ash.get(Grant, upload.grant_id, authorize?: false, load: [:user]),
@@ -70,7 +70,7 @@ defmodule Atlas.Images.UploadRequests do
     end
   end
 
-  def expired?(upload), do: DateTime.compare(upload.expires_at, now()) != :gt
+  defp expired?(upload), do: DateTime.compare(upload.expires_at, now()) != :gt
 
   def instructions(upload) do
     base = AtlasWeb.OAuthMetadataController.base_url()
@@ -80,7 +80,6 @@ defmodule Atlas.Images.UploadRequests do
       upload_id: upload.id,
       expires_at: upload.expires_at,
       max_bytes: Atlas.Images.Processor.max_bytes(),
-      browser_url: base <> "/image-upload/#{upload.id}",
       upload: %{
         method: "POST",
         url: url,

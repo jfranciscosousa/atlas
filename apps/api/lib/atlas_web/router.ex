@@ -103,8 +103,6 @@ defmodule AtlasWeb.Router do
     post "/rpc/validate", AshTypescriptRpcController, :validate
 
     post "/api/images", ImageUploadController, :create
-    get "/api/image-uploads/:id", McpImageUploadController, :show
-    post "/api/image-uploads/:id", McpImageUploadController, :browser_upload
 
     # The consent page of the web app posts the decision here.
     post "/oauth/authorize", OAuthController, :decide

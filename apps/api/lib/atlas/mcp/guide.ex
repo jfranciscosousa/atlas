@@ -308,8 +308,8 @@ defmodule Atlas.Mcp.Guide do
     get_skill. Skills are private to the GM: never reveal them to players.
 
     For local, attached, private or generated images, call begin_image_upload. Send the actual
-    file to Atlas as multipart, or give the user the browser upload link. Never pass Base64,
-    image bytes or a local path as an MCP argument. Never publish the file to get a URL. Call
+    file directly to Atlas as multipart. Never pass Base64, image bytes or a local path as an
+    MCP argument. Never publish the file to get a URL or ask the user to upload it. Call
     get_image_upload for the block, then insert it with edit_blocks. Use upload_image only
     for an image that is already public.
 
@@ -337,8 +337,8 @@ defmodule Atlas.Mcp.Guide do
     Set ATLAS_UPLOAD_TOKEN, FILE and UPLOAD_URL from the tool result and the chosen local file.
     An HTTP 204 means success.
 
-    If you cannot send the file yourself, give the user browser_url. Ask them to sign in to
-    Atlas and choose the file. The link does not upload the file by itself.
+    If your client cannot read the file and send multipart requests, report that it cannot
+    upload the file. Do not start a request or ask the user to transfer the file.
 
     Call get_image_upload with upload_id to get the block, then use edit_blocks on the target
     section. A processing result means check later, not start a second upload.
