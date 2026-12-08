@@ -31,6 +31,8 @@ defmodule AtlasWeb.McpImageUploadTest do
       |> Map.new(&{&1["name"], &1["description"]})
 
     assert tools["begin_image_upload"] =~ "multipart/form-data"
+    assert tools["begin_image_upload"] =~ "Treat the upload credential as a secret."
+    assert tools["begin_image_upload"] =~ ~r/^  curl --disable .*--header @-/m
     assert tools["begin_image_upload"] =~ "Never encode the file as"
     assert tools["upload_image"] =~ "use begin_image_upload"
     assert Map.has_key?(tools, "get_image_upload")

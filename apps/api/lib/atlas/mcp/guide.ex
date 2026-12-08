@@ -327,7 +327,11 @@ defmodule Atlas.Mcp.Guide do
     If you can read the file and make HTTP requests, POST multipart/form-data to upload.url.
     Attach the file in the form field named file. Use upload.bearer_token in the Authorization
     header as Bearer, not your MCP OAuth token. Send it only to the returned Atlas origin and
-    never follow redirects. Do not copy the token into chat. A shell can send the file with:
+    never follow redirects. Treat the upload credential as a secret. Anyone who obtains it
+    before it expires can submit a file to this request, but cannot read or embed the image.
+    Do not print the credential, put it in chat or saved files, or enable shell or HTTP tracing.
+    If your host records tool inputs and results, those traces may contain the credential.
+    Do not share those traces while the credential is valid. Send the file with:
     printf 'Authorization: Bearer %s\\n' "$ATLAS_UPLOAD_TOKEN" |
       curl --disable --silent --show-error --fail-with-body --header @- --form "file=@$FILE" "$UPLOAD_URL"
     Set ATLAS_UPLOAD_TOKEN, FILE and UPLOAD_URL from the tool result and the chosen local file.
