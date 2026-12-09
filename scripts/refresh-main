@@ -3,8 +3,8 @@
 # worktrees. Safe to run at any time, also from an agent. It fast-forwards the main checkout only
 # when it is clean and on master. It never discards changes. It changes nothing else.
 #
-#   --warm   also compile the app and run `mix test --stale` for dev and test, once per master
-#            commit. New worktrees then copy a current build and a current stale-test record.
+#   --warm   also compile the app for dev and test, once per master commit. New worktrees then
+#            copy a current build.
 #            The atlas-refresh-main timer (scripts/refresh-service) runs this mode.
 set -euo pipefail
 
@@ -41,7 +41,7 @@ head=$(git rev-parse HEAD)
 [[ -f $stamp && $(cat "$stamp") == "$head" ]] && exit 0
 
 cd apps/api
-mix compile && MIX_ENV=test mix compile && MIX_ENV=test mix test --stale \
+mix compile && MIX_ENV=test mix compile \
   || { warn "warm-up failed at $head"; exit 1; }
 echo "$head" >"$stamp"
 echo "refresh-main: warmed up at $head"

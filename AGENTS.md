@@ -56,7 +56,7 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
   you are offline. Give `scripts/worktree-setup` a timeout of at least 600 s. Never run Mix in the main
   checkout: the timer owns its builds.
 - A systemd user timer runs `scripts/refresh-main --warm` every 15 minutes. It updates the main checkout
-  and, when `master` has a new commit, compiles dev and test and runs `mix test --stale`, so new
+  and, when `master` has a new commit, compiles dev and test, so new
   worktrees copy a current build. Install it with `mise run refresh:install`. Check it with
   `scripts/refresh-service status`. Run it now with `scripts/refresh-service run`.
   `scripts/worktree-prune` lists the databases of deleted worktrees; `--force` drops them.
