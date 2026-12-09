@@ -26,6 +26,10 @@ fi
 description = "Run the shared PostgreSQL server as a systemd user service (survives agent shells)"
 run = "scripts/db-service install"
 
+[tasks."refresh:install"]
+description = "Refresh the main checkout and warm up its builds every 15 minutes (systemd user timer)"
+run = "scripts/refresh-service install"
+
 [tasks."db:start"]
 description = "Initialize and start the shared PostgreSQL server"
 depends = ["db:init"]

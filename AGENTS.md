@@ -31,6 +31,10 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
 
 - Run `pnpm run precommit` from the root to check the frontend and backend.
 - For backend-only changes, run `mix precommit` from `apps/api`; it does not require Node.
+- `mix precommit` runs only the stale tests (`mix test --stale`): tests that reference a changed
+  module, directly or through other modules. It cannot see references by atom only, such as an Ash
+  domain. Run the full `mix test` when a change touches `test/support`, `config`, migrations, or a
+  domain module. CI runs the full suite and is the merge gate: merge only after CI is green.
 - Fix failures before reporting completion.
 - Apply every new migration to the development database yourself. Do not ask. Use your worktree's
   database (`atlas_dev_<slug>`), not `atlas_dev`. One PostgreSQL server on port 5432 holds all of them.
@@ -46,7 +50,13 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
   per step and keeps the full output in a log file. `scripts/worktree-doctor` checks that the worktree is
   ready and prints the fix for each failure. Setup is safe: it calls
   `scripts/refresh-main`, which fast-forwards the main checkout only when it is clean and on `master`, and
-  builds its dependencies. `scripts/refresh-main` is also safe to run alone. `--skip-refresh` skips it.
+  builds its dependencies. `scripts/refresh-main` is also safe to run alone. Do not pass `--skip-refresh` unless
+  you are offline. Give `scripts/worktree-setup` a timeout of at least 600 s. Never run Mix in the main
+  checkout: the timer owns its builds.
+- A systemd user timer runs `scripts/refresh-main --warm` every 15 minutes. It updates the main checkout
+  and, when `master` has a new commit, compiles dev and test and runs `mix test --stale`, so new
+  worktrees copy a current build. Install it with `mise run refresh:install`. Check it with
+  `scripts/refresh-service status`. Run it now with `scripts/refresh-service run`.
   `scripts/worktree-prune` lists the databases of deleted worktrees; `--force` drops them.
   `scripts/worktree-cleanup` does not run by itself. Run it by hand. It removes old, clean, fully merged
   worktrees and prunes; it only lists them unless you pass `--force`.

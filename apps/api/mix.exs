@@ -94,7 +94,7 @@ defmodule Atlas.MixProject do
         "format",
         "credo --strict",
         "atlas.check_migrations",
-        "test"
+        "test --stale"
       ],
       mutation: &mutation/1
     ]

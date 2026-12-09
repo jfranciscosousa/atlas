@@ -2,10 +2,16 @@
 # Bring the main checkout up to date and build its dependencies. worktree-setup copies them into new
 # worktrees. Safe to run at any time, also from an agent. It fast-forwards the main checkout only
 # when it is clean and on master. It never discards changes. It changes nothing else.
+#
+#   --warm   also compile the app and run `mix test --stale` for dev and test, once per master
+#            commit. New worktrees then copy a current build and a current stale-test record.
+#            The atlas-refresh-main timer (scripts/refresh-service) runs this mode.
 set -euo pipefail
 
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 here=$(cd "$(dirname "$0")" && pwd)
+warm=0
+[[ ${1:-} == --warm ]] && warm=1
 
 warn() { echo "refresh-main: $*" >&2; }
 
@@ -21,7 +27,21 @@ cd "$main"
   && GIT_TERMINAL_PROMPT=0 timeout 60 git fetch --quiet origin master \
   && git merge --ff-only --quiet origin/master \
   || warn "main not updated, using what it has"
-# These commands do nothing when main is already current.
+
+# deps.loadpaths compiles only stale dependencies. deps.compile rebuilds every rebar dependency.
 pnpm install --frozen-lockfile --prefer-offline \
-  && cd apps/api && mix deps.get && mix deps.compile && MIX_ENV=test mix deps.compile \
-  || warn "main dependencies not refreshed"
+  && (cd apps/api && mix deps.get && mix deps.loadpaths && MIX_ENV=test mix deps.loadpaths) \
+  || { warn "main dependencies not refreshed"; exit 1; }
+
+((warm)) || exit 0
+
+# The stamp holds the last commit that warmed up without errors, so a failed run tries again.
+stamp="$(git rev-parse --path-format=absolute --git-common-dir)/atlas-warm-head"
+head=$(git rev-parse HEAD)
+[[ -f $stamp && $(cat "$stamp") == "$head" ]] && exit 0
+
+cd apps/api
+mix compile && MIX_ENV=test mix compile && MIX_ENV=test mix test --stale \
+  || { warn "warm-up failed at $head"; exit 1; }
+echo "$head" >"$stamp"
+echo "refresh-main: warmed up at $head"
