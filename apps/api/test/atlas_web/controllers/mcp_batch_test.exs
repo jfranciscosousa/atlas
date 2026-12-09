@@ -649,24 +649,22 @@ defmodule AtlasWeb.McpBatchTest do
     setup ctx do
       mention = %{type: "mention", props: %{kind: "npc", id: entry(ctx, "npc", "Named", true).id}}
 
-      entries =
-        for n <- 1..50 do
-          entry = entry(ctx, "npc", "Entry #{n}", true)
+      entries = for n <- 1..50, do: entry(ctx, "npc", "Entry #{n}")
 
-          assert {false, _} =
-                   edit_many(ctx.token, [
-                     %{
-                       kind: "npc",
-                       id: entry.id,
-                       section: "description",
-                       operations: [
-                         %{op: "insert", blocks: [%{type: "paragraph", content: [mention]}]}
-                       ]
-                     }
-                   ])
+      # One call for each step. Fifty separate calls cost about 100 ms each.
+      assert {false, _} = bulk(ctx.token, "set_entries_hidden", ids(entries), %{hidden: false})
 
-          entry
-        end
+      edits =
+        Enum.map(entries, fn entry ->
+          %{
+            kind: "npc",
+            id: entry.id,
+            section: "description",
+            operations: [%{op: "insert", blocks: [%{type: "paragraph", content: [mention]}]}]
+          }
+        end)
+
+      assert {false, _} = edit_many(ctx.token, edits)
 
       {:ok, entries: entries}
     end
@@ -711,31 +709,31 @@ defmodule AtlasWeb.McpBatchTest do
         assert {false, _} = edit_many(ctx.token, edits)
       end)
     end
+  end
 
-    test "a save that Atlas rejects fails the batch and changes nothing", ctx do
-      %{"id" => skill} =
-        ok!(ctx.token, "create_skill", %{input: %{name: "Recap", description: "When recapping."}})
+  test "a save that Atlas rejects fails the batch and changes nothing", ctx do
+    %{"id" => skill} =
+      ok!(ctx.token, "create_skill", %{input: %{name: "Recap", description: "When recapping."}})
 
-      mention = %{type: "mention", props: %{kind: "npc", id: hd(ctx.entries).id}}
-      note_id = note(ctx, "Plan")
+    mention = %{type: "mention", props: %{kind: "npc", id: entry(ctx, "npc", "Named", true).id}}
+    note_id = note(ctx, "Plan")
 
-      edits = [
-        edit_item("note", note_id, "body", "Fine"),
-        %{
-          kind: "skill",
-          id: skill,
-          section: "body",
-          operations: [
-            %{op: "insert", blocks: [%{type: "paragraph", content: [mention]}]}
-          ]
-        }
-      ]
+    edits = [
+      edit_item("note", note_id, "body", "Fine"),
+      %{
+        kind: "skill",
+        id: skill,
+        section: "body",
+        operations: [
+          %{op: "insert", blocks: [%{type: "paragraph", content: [mention]}]}
+        ]
+      }
+    ]
 
-      assert {true, message} = edit_many(ctx.token, edits)
-      assert message =~ "edits[1]"
-      assert message =~ "mention"
-      assert [] = section_json(Atlas.Content.Note, note_id, :body, ctx.gm)
-    end
+    assert {true, message} = edit_many(ctx.token, edits)
+    assert message =~ "edits[1]"
+    assert message =~ "mention"
+    assert [] = section_json(Atlas.Content.Note, note_id, :body, ctx.gm)
   end
 
   test "the tools are listed with the limit in their description", ctx do
