@@ -77,7 +77,9 @@ jobs:
           elixir-version: "1.20.5"
           otp-version: "29.1.2"
 
-      - uses: actions/cache@v6
+      - name: Restore Mix cache
+        id: mix-cache
+        uses: actions/cache/restore@v6
         with:
           path: |
             apps/api/deps
@@ -93,6 +95,15 @@ jobs:
       - name: Compile with warnings as errors
         working-directory: apps/api
         run: mix compile --warnings-as-errors
+
+      - name: Save Mix cache
+        if: steps.mix-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            apps/api/deps
+            apps/api/_build
+          key: ${{ steps.mix-cache.outputs.cache-primary-key }}
 
       - name: Check formatting
         working-directory: apps/api
