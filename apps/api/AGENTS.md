@@ -34,8 +34,8 @@ These rules apply to the Phoenix/Ash backend. Shared rules are in the root `AGEN
 - A new public path on a hidden resource needs a player-view test. See "Product rules and
   documentation" in the root `AGENTS.md`. Register the path in the resource's surface coverage test.
 - Read task help with `mix help <task>` before using unfamiliar Mix tasks.
-- Run `mix precommit` after changes and fix failures. It runs only stale tests. Run the full `mix test`
-  when a change touches `test/support`, `config`, migrations, or an Ash domain module. CI runs the full suite.
+- Run `mix precommit` after changes and fix failures. It runs no tests. Run the tests that cover your
+  change with `mix test <paths>`. See "Checks" in the root `AGENTS.md`. CI runs the full suite.
 - For focused failures, run `mix test <path>` or `mix test --failed`.
 - Do not run `mix deps.clean --all` without a specific reason.
 - Start test processes with `start_supervised!/1` so tests clean them up.

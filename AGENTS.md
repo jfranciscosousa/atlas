@@ -31,10 +31,12 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
 
 - Run `pnpm run precommit` from the root to check the frontend and backend.
 - For backend-only changes, run `mix precommit` from `apps/api`; it does not require Node.
-- `mix precommit` runs only the stale tests (`mix test --stale`): tests that reference a changed
-  module, directly or through other modules. It cannot see references by atom only, such as an Ash
-  domain. Run the full `mix test` when a change touches `test/support`, `config`, migrations, or a
-  domain module. CI runs the full suite and is the merge gate: merge only after CI is green.
+- Neither precommit runs tests. Choose and run the tests that cover your change:
+  `mix test <paths>` in `apps/api`, `pnpm --filter @atlas/web exec vitest run <paths>` for the web.
+  `mix test --stale` finds backend tests that reference a changed module. It cannot see references
+  by atom only, such as an Ash domain, or changes to `test/support`, `config`, and migrations.
+  Do not run the full suites locally unless the change affects most of the app.
+- CI runs the full backend and web suites and is the merge gate: merge only after CI is green.
 - Fix failures before reporting completion.
 - Apply every new migration to the development database yourself. Do not ask. Use your worktree's
   database (`atlas_dev_<slug>`), not `atlas_dev`. One PostgreSQL server on port 5432 holds all of them.
