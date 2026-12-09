@@ -35,8 +35,14 @@ jobs:
       - name: Tooling tests
         run: pnpm run test:tooling
 
+      - name: Check formatting
+        run: pnpm run web:format:check
+
       - name: Lint and type check
         run: pnpm run web:check
+
+      - name: Build
+        run: pnpm run web:build
 
       - name: Unit tests
         run: pnpm run web:test
@@ -84,9 +90,25 @@ jobs:
         working-directory: apps/api
         run: mix deps.get
 
+      - name: Compile with warnings as errors
+        working-directory: apps/api
+        run: mix compile --warnings-as-errors
+
+      - name: Check formatting
+        working-directory: apps/api
+        run: mix format --check-formatted
+
+      - name: Check unused dependency locks
+        working-directory: apps/api
+        run: mix deps.unlock --check-unused
+
       - name: Run Credo
         working-directory: apps/api
         run: mix credo --strict
+
+      - name: Check migrations apply to an empty database
+        working-directory: apps/api
+        run: mix atlas.check_migrations
 
       - name: Run tests
         working-directory: apps/api

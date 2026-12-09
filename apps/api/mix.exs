@@ -93,8 +93,7 @@ defmodule Atlas.MixProject do
         "deps.unlock --unused",
         "format",
         "credo --strict",
-        "atlas.check_migrations",
-        "test"
+        "atlas.check_migrations"
       ],
       mutation: &mutation/1
     ]
