@@ -31,10 +31,12 @@ remains installed, but the audit no longer reported its previous advisory.
 Dependabot alerts were disabled (HTTP 403). `mix deps.audit` was unavailable.
 
 - `assent` `0.2.13` (critical, [GHSA-9fr5-g44g-9526](https://github.com/advisories/GHSA-9fr5-g44g-9526)):
-  Ash Authentication `4.15.1` requires Assent below `0.3.0`. The dependency ships
+  Ash Authentication `4.15.3` requires Assent below `0.3.0`; the fix is in `0.3.2`. The dependency ships
   in the API, but Atlas does not configure Apple sign-in. Recheck when Ash
-  Authentication allows the fixed `0.4.0` release. Decide whether to accept the
+  Authentication allows Assent `0.3.2` or later. Decide whether to accept the
   residual risk before deploying.
+- `idna` `7.1.0` (medium, EEF-CVE-2026-117678): the fix is in `8.0.0`. Swoosh and
+  another dependency require Idna below `8.0.0`. Recheck when they accept `8.0.0`.
 - `minimatch` `10.2.6` (moderate, [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)):
   shadcn and Stryker require `10.x`. Recheck when both accept `11.0.1` or later.
   Build and test only.
