@@ -1,5 +1,5 @@
 defmodule AtlasWeb.RichTextChannelTest do
-  use AtlasWeb.ConnCase, async: false
+  use AtlasWeb.ConnCase, async: true
 
   import AtlasWeb.RpcHelpers
   import Atlas.Fixtures, only: [paragraph: 1, paragraph: 2, save_section!: 5]
