@@ -17,7 +17,7 @@ inbox.
 
 ## Development
 
-Mise pins Node, pnpm 12.14.0, Elixir, Erlang, and PostgreSQL. Use pnpm for all
+Mise pins Node, pnpm, Elixir, Erlang, and PostgreSQL. Use pnpm for all
 JavaScript dependencies and scripts.
 
 Install the runtimes, start PostgreSQL, and install dependencies:
