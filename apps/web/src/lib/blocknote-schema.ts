@@ -4,10 +4,12 @@ import { ENTRY_KINDS } from "./entry-kinds.ts";
 
 // The server accepts only these blocks. Audio, video and file blocks are left out so the editor
 // never produces a document the server would reject.
-const { audio, video, file, ...blockSpecs } = defaultBlockSpecs;
-void audio;
-void video;
-void file;
+const {
+  audio: _audio,
+  video: _video,
+  file: _file,
+  ...blockSpecs
+} = defaultBlockSpecs;
 
 export { blockSpecs };
 

@@ -1,4 +1,4 @@
-ARG BUILDER_IMAGE=hexpm/elixir:1.20.5-erlang-29.1.2-debian-trixie-20261104-slim
+ARG BUILDER_IMAGE=hexpm/elixir:1.20.5-erlang-29.2-debian-trixie-20261123-slim
 ARG RUNTIME_IMAGE=debian:trixie-slim
 
 FROM ${BUILDER_IMAGE} AS build
