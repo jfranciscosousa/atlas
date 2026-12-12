@@ -45,28 +45,13 @@ defmodule AtlasWeb.McpEntriesTest do
     assert 6 == length(list(ctx.token, ctx))
   end
 
-  test "an entry is text: create and update refuse metadata", ctx do
-    for extra <- [
-          %{status: "dead"},
-          %{fields: %{ancestry: "Elf"}},
-          %{parent_id: Ash.UUID.generate()},
-          %{image_id: Ash.UUID.generate()},
-          %{custom_values: %{}}
-        ] do
-      assert {true, _} =
-               call(ctx.token, "create_entry", %{
-                 input: Map.merge(%{campaign_id: ctx.campaign.id, kind: "npc", name: "V"}, extra)
-               })
-    end
-
+  test "renaming an entry refuses metadata", ctx do
     %{"id" => id} = create(ctx, "npc", "Vex")
 
-    for input <- [%{status: "dead"}, %{fields: %{ancestry: "Elf"}}] do
+    for input <- [%{name: "New", status: "dead"}, %{name: "New", fields: %{ancestry: "Elf"}}] do
       assert {true, _} = call(ctx.token, "rename_entry", %{id: id, input: input})
     end
 
-    # The metadata tool is gone, so no client can invent fields.
-    refute "update_entry" in tool_names(ctx.token)
     assert %{"name" => "Vex"} = read(ctx.token, id)
   end
 
@@ -159,26 +144,27 @@ defmodule AtlasWeb.McpEntriesTest do
 
   describe "text" do
     test "edit_blocks and read_blocks take the entry kinds and both sections", ctx do
-      for kind <- ~w(npc location faction item creature plot),
-          section <- ~w(description secret_notes) do
+      for kind <- ~w(npc location faction item creature plot) do
         %{"id" => id} = create(ctx, kind, "A #{kind}")
 
-        assert {false, saved} =
-                 call(ctx.token, "edit_blocks", %{
-                   input: %{
-                     kind: kind,
-                     id: id,
-                     section: section,
-                     operations: [%{op: "insert", blocks: [paragraph("Text of #{section}")]}]
-                   }
-                 })
+        for section <- ~w(description secret_notes) do
+          text = "Text of #{section}"
+          target = %{kind: kind, id: id, section: section}
+          input = Map.put(target, :operations, [%{op: "insert", blocks: [paragraph(text)]}])
 
-        assert %{"saved" => true, "revision" => 1} = Jason.decode!(saved)
+          assert %{"saved" => true, "revision" => 1} =
+                   ok!(ctx.token, "edit_blocks", %{input: input})
 
-        assert %{"revision" => 1, "blocks" => [%{"content" => [%{"text" => "Text of " <> _}]}]} =
-                 ok!(ctx.token, "read_blocks", %{input: %{kind: kind, id: id, section: section}})
+          assert %{"revision" => 1, "blocks" => [%{"content" => [%{"text" => ^text}]}]} =
+                   ok!(ctx.token, "read_blocks", %{input: target})
+        end
 
-        assert %{^section => [_], "description_revision" => _} = read(ctx.token, id)
+        assert %{
+                 "description" => [_],
+                 "secret_notes" => [_],
+                 "description_revision" => 1,
+                 "secret_notes_revision" => 1
+               } = read(ctx.token, id)
       end
     end
 

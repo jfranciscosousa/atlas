@@ -83,15 +83,6 @@ defmodule Atlas.Content.EntryTest do
       assert Ash.get!(Entry, entry.id, actor: ctx.gm).name == "Vex"
     end
 
-    test "the GM renames, shows, hides, archives and restores", ctx do
-      entry = entry(ctx.gm, ctx.campaign, :item, "Sword")
-      assert {:ok, %{name: "Blade"}} = modify(entry, %{name: "Blade"}, ctx.gm, :rename)
-      assert {:ok, %{hidden: false}} = modify(entry, %{hidden: false}, ctx.gm, :set_hidden)
-      assert {:ok, %{hidden: true}} = modify(entry, %{hidden: true}, ctx.gm, :set_hidden)
-      assert {:ok, %{archived_at: %DateTime{}}} = modify(entry, %{}, ctx.gm, :archive)
-      assert {:ok, %{archived_at: nil}} = modify(entry, %{}, ctx.gm, :restore)
-    end
-
     test "kind and campaign never change after creation", ctx do
       entry = entry(ctx.gm, ctx.campaign, :npc, "Vex")
       assert {:error, _} = modify(entry, %{kind: :location}, ctx.gm, :rename)

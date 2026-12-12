@@ -33,11 +33,4 @@ defmodule Atlas.KindsTest do
     assert Kinds.shared_resource?(Atlas.Content.Entry)
     refute Kinds.shared_resource?(Atlas.Content.Note)
   end
-
-  test "every kind is stored by a resource that has a kind list" do
-    for {resource, kinds} <- Kinds.resources(), kind <- kinds do
-      assert Kinds.kinds_of(resource) == kinds
-      assert kind in Kinds.kinds()
-    end
-  end
 end

@@ -90,6 +90,15 @@ defmodule Atlas.Images.Processor do
     frames = frames(image)
     frame_height = div(height, frames)
 
+    with :ok <- validate_dimensions(width, frame_height, frames) do
+      encode(image, width, frame_height, frames)
+    end
+  end
+
+  @doc "Checks the size of one frame and the total pixel count before decoding."
+  @spec validate_dimensions(pos_integer(), pos_integer(), pos_integer()) ::
+          :ok | {:error, :too_many_pixels}
+  def validate_dimensions(width, frame_height, frames) do
     cond do
       frames > @max_frames or width > @max_side or frame_height > @max_side ->
         {:error, :too_many_pixels}
@@ -99,7 +108,7 @@ defmodule Atlas.Images.Processor do
         {:error, :too_many_pixels}
 
       true ->
-        encode(image, width, frame_height, frames)
+        :ok
     end
   end
 

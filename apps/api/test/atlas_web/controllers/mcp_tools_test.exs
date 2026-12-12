@@ -82,6 +82,8 @@ defmodule AtlasWeb.McpToolsTest do
 
   test "insert adds to the section, and delete with insert replaces it", ctx do
     insert(ctx.token, "session", ctx.session.id, "log", [paragraph("First")])
+    assert [%{"type" => "paragraph", "content" => [%{"text" => "First"}]}] = stored(ctx)
+
     insert(ctx.token, "session", ctx.session.id, "log", [paragraph("Second")])
     assert text(Atlas.Campaigns.Session, ctx.session.id, :log, ctx.gm) == "First\nSecond"
 
@@ -92,11 +94,6 @@ defmodule AtlasWeb.McpToolsTest do
     assert {false, _} = edit(ctx.token, "session", ctx.session.id, "log", operations)
     assert text(Atlas.Campaigns.Session, ctx.session.id, :log, ctx.gm) == "Only this"
     assert [%{"type" => "paragraph"}] = stored(ctx)
-  end
-
-  test "an insert into an empty section does not keep the empty paragraph", ctx do
-    insert(ctx.token, "session", ctx.session.id, "log", [paragraph("Hello")])
-    assert [%{"type" => "paragraph", "content" => [%{"text" => "Hello"}]}] = stored(ctx)
   end
 
   test "a writer who is not the GM cannot edit the section", ctx do

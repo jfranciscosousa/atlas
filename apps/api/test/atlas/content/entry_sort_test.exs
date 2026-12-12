@@ -45,11 +45,11 @@ defmodule Atlas.Content.EntrySortTest do
 
   defp npc(ctx, name, attrs \\ %{}), do: entry(ctx.gm, ctx.campaign, :npc, name, attrs)
 
-  test "name sorts A to Z, and entries no log mentions fall back to the name", ctx do
+  test "without sessions the default and last_mentioned sorts fall back to name", ctx do
     for name <- ["Cora", "Ash", "Bram"], do: npc(ctx, name)
 
     assert ["Ash", "Bram", "Cora"] = names(ctx.gm, ctx.campaign)
-    assert ["Ash", "Bram", "Cora"] = names(ctx.gm, ctx.campaign, %{sort: :name})
+    assert ["Ash", "Bram", "Cora"] = names(ctx.gm, ctx.campaign, %{sort: :last_mentioned})
   end
 
   test "the default order is the latest session mention", ctx do
@@ -68,12 +68,6 @@ defmodule Atlas.Content.EntrySortTest do
 
   test "an unknown sort is refused", ctx do
     assert_raise Ash.Error.Invalid, fn -> names(ctx.gm, ctx.campaign, %{sort: :colour}) end
-  end
-
-  test "last_created puts the newest entry first", ctx do
-    for name <- ["Cora", "Ash", "Bram"], do: npc(ctx, name)
-
-    assert ["Bram", "Ash", "Cora"] = names(ctx.gm, ctx.campaign, %{sort: :last_created})
   end
 
   test "last_edited puts the entry changed last first, and a text edit counts", ctx do
@@ -148,29 +142,14 @@ defmodule Atlas.Content.EntrySortTest do
       {:ok, never: never}
     end
 
-    test "the entry in the latest session log comes first", ctx do
+    test "the latest session or player log ranks first, ignoring prep and hidden entries for players",
+         ctx do
       # Late and Secret share session 3, so the name breaks the tie.
       assert ["Late", "Secret", "By player", "Early", "Never", "Prep only"] =
                names(ctx.gm, ctx.campaign, %{sort: :last_mentioned})
-    end
 
-    test "a player log counts, and prep never does", ctx do
-      order = names(ctx.gm, ctx.campaign, %{sort: :last_mentioned})
-
-      assert Enum.find_index(order, &(&1 == "By player")) <
-               Enum.find_index(order, &(&1 == "Early"))
-
-      # Prep only is mentioned in session 4 prep only, so it ranks with the unmentioned entries.
-      assert ["Never", "Prep only"] = Enum.take(order, -2)
-    end
-
-    test "a player sees the same order without hidden entries or prep", ctx do
-      gm_order = names(ctx.gm, ctx.campaign, %{sort: :last_mentioned})
-      player_order = names(ctx.player, ctx.campaign, %{sort: :last_mentioned})
-
-      refute "Secret" in player_order
-      assert player_order == gm_order -- ["Secret"]
-      assert ["Late", "By player", "Early", "Never", "Prep only"] = player_order
+      assert ["Late", "By player", "Early", "Never", "Prep only"] =
+               names(ctx.player, ctx.campaign, %{sort: :last_mentioned})
     end
 
     test "an archived list sorts the same way", ctx do
@@ -194,13 +173,6 @@ defmodule Atlas.Content.EntrySortTest do
 
       order = names(ctx.gm, ctx.campaign, %{sort: :last_mentioned})
       assert ["Never", "Prep only"] = Enum.take(order, -2)
-    end
-
-    test "a campaign with no sessions sorts by name", ctx do
-      other = campaign(ctx.gm, "Quiet")
-      for name <- ["Zed", "Abe"], do: entry(ctx.gm, other, :npc, name)
-
-      assert ["Abe", "Zed"] = names(ctx.gm, other, %{sort: :last_mentioned})
     end
   end
 

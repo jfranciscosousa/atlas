@@ -1,5 +1,5 @@
 defmodule Atlas.Search.ProjectionTest do
-  use Atlas.DataCase, async: false
+  use Atlas.DataCase, async: true
 
   require Ash.Query
   import Atlas.Fixtures

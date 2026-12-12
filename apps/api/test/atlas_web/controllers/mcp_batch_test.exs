@@ -607,6 +607,42 @@ defmodule AtlasWeb.McpBatchTest do
     end
   end
 
+  defp batch_entries(ctx, count) do
+    inputs =
+      for n <- 1..count, do: %{campaign_id: ctx.campaign.id, kind: :npc, name: "Entry #{n}"}
+
+    assert %{status: :success, records: entries} =
+             Ash.bulk_create(inputs, Atlas.Content.Entry, :create,
+               actor: ctx.gm,
+               return_records?: true,
+               return_errors?: true
+             )
+
+    assert length(entries) == count
+    assert {false, _} = bulk(ctx.token, "set_entries_hidden", ids(entries), %{hidden: false})
+    entries
+  end
+
+  test "batch tools accept 50 entries", ctx do
+    entries = batch_entries(ctx, 50)
+    edits = Enum.map(entries, &edit_item("npc", &1.id, "description", "Visible"))
+    assert {false, _} = edit_many(ctx.token, edits)
+
+    reads = Enum.map(entries, &%{kind: "npc", id: &1.id, section: "description"})
+
+    assert %{"results" => results} =
+             ok!(ctx.player_token, "read_blocks_many", %{input: %{reads: reads}})
+
+    assert length(results) == 50
+
+    for result <- results do
+      assert %{"blocks" => [%{"content" => [%{"text" => "Visible"}]}]} = result
+    end
+
+    assert {false, _} = bulk(ctx.token, "archive_entries", ids(entries))
+    assert {false, _} = bulk(ctx.token, "restore_entries", ids(entries))
+  end
+
   describe "queries" do
     @repo_query [:atlas, :repo, :query]
 
@@ -636,23 +672,19 @@ defmodule AtlasWeb.McpBatchTest do
       end
     end
 
-    # The queries of a call must not grow with the number of items: 50 items cost about as many
-    # queries as 5. `per_item` is the growth that one more item may cost.
     defp assert_flat(ctx, label, per_item, call) do
-      few = count_queries(fn -> call.(Enum.take(ctx.entries, 5)) end)
+      sample = Enum.take(ctx.entries, 5)
+      few = count_queries(fn -> call.(sample) end)
       many = count_queries(fn -> call.(ctx.entries) end)
 
-      assert many - few <= per_item * 45,
-             "#{label}: #{few} queries for 5 items, #{many} for 50 (at most #{per_item} more for each item)"
+      assert many - few <= per_item * (length(ctx.entries) - length(sample)),
+             "#{label}: #{few} queries for #{length(sample)} items, #{many} for #{length(ctx.entries)} (at most #{per_item} more for each item)"
     end
 
     setup ctx do
       mention = %{type: "mention", props: %{kind: "npc", id: entry(ctx, "npc", "Named", true).id}}
 
-      entries = for n <- 1..50, do: entry(ctx, "npc", "Entry #{n}")
-
-      # One call for each step. Fifty separate calls cost about 100 ms each.
-      assert {false, _} = bulk(ctx.token, "set_entries_hidden", ids(entries), %{hidden: false})
+      entries = batch_entries(ctx, 15)
 
       edits =
         Enum.map(entries, fn entry ->

@@ -1,6 +1,6 @@
 defmodule Atlas.Content.EntrySurfacesTest do
   @moduledoc "How world entries show in search, mentions and live editing."
-  use Atlas.DataCase, async: false
+  use Atlas.DataCase, async: true
 
   import Atlas.Fixtures
 

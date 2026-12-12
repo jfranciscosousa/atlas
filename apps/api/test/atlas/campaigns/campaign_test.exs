@@ -46,6 +46,16 @@ defmodule Atlas.Campaigns.CampaignTest do
     assert reloaded.description_json == doc
     assert reloaded.description_revision == 1
     assert reloaded.progress_rewards_revision == 0
+    assert reloaded.progress_rewards_json == []
+
+    assert {:ok, %{progress_rewards_revision: 1, description_revision: 1, description_json: ^doc}} =
+             save_section(
+               Campaign,
+               ctx.campaign.id,
+               :progress_rewards,
+               [paragraph("loot")],
+               ctx.gm
+             )
   end
 
   test "a stale expected_revision is rejected even when the server loaded the latest record",
@@ -54,35 +64,32 @@ defmodule Atlas.Campaigns.CampaignTest do
 
     latest = Ash.get!(Campaign, ctx.campaign.id, actor: ctx.gm)
     assert latest.description_revision == 1
-    assert {:error, error} = save(latest, ctx.gm, [paragraph("stale")], 0)
-    assert Exception.message(error) =~ "stale" or Exception.message(error) =~ "Stale"
+
+    assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{} | _]}} =
+             save(latest, ctx.gm, [paragraph("stale")], 0)
 
     assert Ash.get!(Campaign, ctx.campaign.id, actor: ctx.gm).description_json == [
              paragraph("one")
            ]
 
     # Identical content must not turn a stale save into a silent no-op success.
-    assert {:error, _} = save(latest, ctx.gm, [paragraph("one")], 0)
+    assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{} | _]}} =
+             save(latest, ctx.gm, [paragraph("one")], 0)
   end
 
-  test "an unsupported schema version fails without a partial write", ctx do
-    assert {:error, _} = save(ctx.campaign, ctx.gm, [paragraph("x")], 0, 2)
+  test "invalid documents and unsupported schema versions fail without a partial write", ctx do
+    block = paragraph("x")
 
-    unchanged = Ash.get!(Campaign, ctx.campaign.id, actor: ctx.gm)
-    assert {unchanged.description_json, unchanged.description_revision} == {[], 0}
+    for {doc, version} <- [{[block], 2}, {[%{block | "type" => "video"}], 1}] do
+      assert {:error, %Ash.Error.Invalid{}} = save(ctx.campaign, ctx.gm, doc, 0, version)
+      unchanged = Ash.get!(Campaign, ctx.campaign.id, actor: ctx.gm)
+      assert {unchanged.description_json, unchanged.description_revision} == {[], 0}
+    end
   end
 
-  test "an invalid document fails without a partial write", ctx do
-    assert {:error, _} = save(ctx.campaign, ctx.gm, [%{paragraph("x") | "type" => "video"}], 0)
-    assert Ash.get!(Campaign, ctx.campaign.id, actor: ctx.gm).description_revision == 0
-  end
-
-  test "section columns cannot be set through create or the other section's save", ctx do
+  test "section revisions cannot be set through create", ctx do
     assert_raise Ash.Error.Invalid, fn ->
       Ash.create!(Campaign, %{name: "x", description_revision: 5}, actor: ctx.gm)
     end
-
-    {:ok, saved} = save(ctx.campaign, ctx.gm, [paragraph("d")], 0)
-    assert saved.progress_rewards_json == []
   end
 end

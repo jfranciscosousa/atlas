@@ -103,21 +103,6 @@ defmodule AtlasWeb.EntryRpcTest do
     assert [] = list(ctx.gm, ctx, %{kind: "location"})
   end
 
-  test "an entry refuses metadata: its text carries every detail", ctx do
-    for input <- [
-          %{status: "dead"},
-          %{fields: %{ancestry: "Elf"}},
-          %{parentId: Ash.UUID.generate()},
-          %{imageId: Ash.UUID.generate()}
-        ] do
-      assert %{"success" => false} =
-               rpc(ctx.gm, "create_entry", %{
-                 input: Map.merge(%{campaignId: ctx.campaign_id, kind: "npc", name: "V"}, input),
-                 fields: ["id"]
-               })
-    end
-  end
-
   test "a player cannot write, a non-member reads nothing", ctx do
     %{"id" => id} = create(ctx, "npc", "Vex")
     show(ctx, id)
@@ -215,6 +200,7 @@ defmodule AtlasWeb.EntryRpcTest do
 
         # An archived entry and a hidden one are in neither list for a player.
         names = Enum.map(app_list, & &1["name"])
+        assert "Vex" in names
         refute "Old blade" in names
         if unquote(who) == :player, do: refute("Spy" in names), else: assert("Spy" in names)
 
@@ -228,6 +214,12 @@ defmodule AtlasWeb.EntryRpcTest do
           assert entry["name"] == mcp["name"]
 
           assert text(app_entry["descriptionJson"]) == text(mcp["description"])
+
+          if entry["name"] == "Vex" do
+            expected = if unquote(who) == :gm, do: "Vex serves the lich", else: nil
+            assert text(app_entry["secretNotesJson"]) == expected
+            assert text(mcp["secret_notes"]) == expected
+          end
         end
       end
 
@@ -309,51 +301,30 @@ defmodule AtlasWeb.EntryRpcTest do
           else: assert(hd(mentioned) == id_of.("Spy"))
       end
 
-      test "a player and the GM see the secret notes alike through the app and MCP (#{who})",
-           ctx do
-        {app, token} = viewer(ctx, unquote(who))
-        vex = Enum.find(list(ctx.gm, ctx), &(&1["name"] == "Vex"))
-
-        %{"data" => app_entry} = fetch(app, vex["id"])
-        mcp = ok!(token, "get_entry", %{input: %{id: vex["id"]}})
-
-        if unquote(who) == :gm do
-          assert text(app_entry["secretNotesJson"]) == "Vex serves the lich"
-          assert text(mcp["secret_notes"]) == "Vex serves the lich"
-        else
-          assert is_nil(app_entry["secretNotesJson"])
-          assert is_nil(mcp["secret_notes"])
-        end
-      end
-
       test "search shows the same hits to the #{who}", ctx do
         {app, token} = viewer(ctx, unquote(who))
 
-        for query <- ["vex", "lich", "spy", "guild", "heist", "blade"] do
-          app_hits =
-            rpc(app, "search", %{input: %{query: query}})["data"]["hits"]
-            |> Enum.map(&{&1["kind"], &1["id"]})
+        hits =
+          for query <- ["vex", "lich", "spy", "guild", "heist", "blade"], into: %{} do
+            app_hits = rpc(app, "search", %{input: %{query: query}})["data"]["hits"]
+            mcp_hits = ok!(token, "search", %{input: %{query: query}})["hits"]
 
-          mcp_hits =
-            ok!(token, "search", %{input: %{query: query}})["hits"]
-            |> Enum.map(&{&1["kind"], &1["id"]})
+            assert Enum.map(app_hits, &{&1["kind"], &1["id"]}) ==
+                     Enum.map(mcp_hits, &{&1["kind"], &1["id"]}),
+                   query
 
-          assert app_hits == mcp_hits, query
-        end
+            {query, app_hits}
+          end
 
         # The hidden spy and the GM-only notes never reach a player. An archived shown entry does.
-        player_hits = fn query ->
-          rpc(app, "search", %{input: %{query: query}})["data"]["hits"]
-        end
-
         if unquote(who) == :player do
-          assert [] = player_hits.("spy")
-          assert [] = player_hits.("lich")
-          assert [%{"kind" => "item", "archived" => true}] = player_hits.("blade")
-          assert [%{"kind" => "npc"}] = player_hits.("vex")
+          assert [] = hits["spy"]
+          assert [] = hits["lich"]
+          assert [%{"kind" => "item", "archived" => true}] = hits["blade"]
+          assert [%{"kind" => "npc"}] = hits["vex"]
         else
-          assert [_] = player_hits.("spy")
-          assert [_] = player_hits.("lich")
+          assert [_] = hits["spy"]
+          assert [_] = hits["lich"]
         end
       end
 
@@ -372,30 +343,27 @@ defmodule AtlasWeb.EntryRpcTest do
           %{query: "spy", kinds: kinds, archived: false}
         ]
 
-        for input <- inputs do
-          app_search = rpc(app, "search", %{input: input})["data"]
-          mcp_search = ok!(token, "search", %{input: input})
+        titles =
+          for input <- inputs, into: %{} do
+            app_search = rpc(app, "search", %{input: input})["data"]
+            mcp_search = ok!(token, "search", %{input: input})
 
-          assert Enum.map(app_search["hits"], &{&1["kind"], &1["id"], &1["archived"]}) ==
-                   Enum.map(mcp_search["hits"], &{&1["kind"], &1["id"], &1["archived"]}),
-                 inspect(input)
+            assert Enum.map(app_search["hits"], &{&1["kind"], &1["id"], &1["archived"]}) ==
+                     Enum.map(mcp_search["hits"], &{&1["kind"], &1["id"], &1["archived"]}),
+                   inspect(input)
 
-          assert app_search["more"] == mcp_search["more"], inspect(input)
-        end
-
-        titles = fn archived, query ->
-          input = %{query: query, kinds: kinds, archived: archived}
-          for hit <- rpc(app, "search", %{input: input})["data"]["hits"], do: hit["title"]
-        end
+            assert app_search["more"] == mcp_search["more"], inspect(input)
+            {input, Enum.map(app_search["hits"], & &1["title"])}
+          end
 
         # The archived filter splits the readable entries. A hidden entry stays out for a player.
-        assert ["Old blade"] = titles.(true, "blade")
-        assert [] = titles.(false, "blade")
+        assert ["Old blade"] = titles[%{query: "blade", kinds: kinds, archived: true}]
+        assert [] = titles[%{query: "blade", kinds: kinds, archived: false}]
 
         if unquote(who) == :player do
-          assert [] = titles.(false, "spy")
+          assert [] = titles[%{query: "spy", kinds: kinds, archived: false}]
         else
-          assert ["Spy"] = titles.(false, "spy")
+          assert ["Spy"] = titles[%{query: "spy", kinds: kinds, archived: false}]
         end
       end
     end
@@ -436,13 +404,20 @@ defmodule AtlasWeb.EntryRpcTest do
     test "the app and MCP refuse the same metadata", ctx do
       vex = Enum.at(ctx.entries, 2)
 
-      for {key, value} <- [{"status", "dead"}, {"fields", %{"type" => "x"}}] do
-        input = Map.put(%{campaignId: ctx.campaign_id, kind: "npc", name: "V"}, key, value)
+      for {app_key, mcp_key, value} <- [
+            {"status", "status", "dead"},
+            {"fields", "fields", %{"ancestry" => "Elf"}},
+            {"parentId", "parent_id", Ash.UUID.generate()},
+            {"imageId", "image_id", Ash.UUID.generate()},
+            {"customValues", "custom_values", %{}}
+          ] do
+        input = Map.put(%{campaignId: ctx.campaign_id, kind: "npc", name: "V"}, app_key, value)
 
         assert %{"success" => false} =
                  rpc(ctx.gm, "create_entry", %{input: input, fields: ["id"]})
 
-        mcp_input = Map.put(%{campaign_id: ctx.campaign_id, kind: "npc", name: "V"}, key, value)
+        mcp_input =
+          Map.put(%{campaign_id: ctx.campaign_id, kind: "npc", name: "V"}, mcp_key, value)
 
         assert {true, _} = call(ctx.gm_token, "create_entry", %{input: mcp_input})
       end

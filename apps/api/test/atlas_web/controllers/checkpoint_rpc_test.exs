@@ -115,6 +115,7 @@ defmodule AtlasWeb.CheckpointRpcTest do
              })
 
     assert %{
+             "id" => ^first_id,
              "revision" => 1,
              "audience" => "gm_only",
              "blocks" => [%{"type" => "paragraph", "content" => [%{"text" => "First"}]}]
@@ -135,7 +136,7 @@ defmodule AtlasWeb.CheckpointRpcTest do
     assert %{"revision" => 2, "preview" => "Second"} = second
     assert %{"revision" => 1, "preview" => "First"} = previous
 
-    assert %{"saved" => true, "revision" => 4} =
+    assert %{"saved" => true, "revision" => 4, "audience" => "gm_only"} =
              mcp(ctx.gm_token, "restore_checkpoint", "session", ctx.session.id, "prep", %{
                checkpoint_id: second["id"],
                expected_revision: 3
@@ -166,7 +167,7 @@ defmodule AtlasWeb.CheckpointRpcTest do
       assert %{"success" => false, "errors" => [%{"message" => message}]} =
                app(who, action, "session", ctx.session.id, "prep", extra)
 
-      assert message == Checkpoints.forbidden_message()
+      assert message == "is not a section that exists and that you may change"
     end
 
     saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm_user)
@@ -182,6 +183,8 @@ defmodule AtlasWeb.CheckpointRpcTest do
              })
 
     assert message == "has no such checkpoint"
+    saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm_user)
+    assert text(saved, :prep) == "Now"
   end
 
   test "a player who may edit a section lists and reads its history", ctx do

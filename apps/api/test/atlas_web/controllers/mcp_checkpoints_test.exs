@@ -30,61 +30,13 @@ defmodule AtlasWeb.McpCheckpointsTest do
   defp target(kind, id, section),
     do: elem(Collab.parse("#{kind}:#{id}:#{section}"), 1)
 
-  defp input(kind, id, section, extra \\ %{}),
+  defp input(kind, id, section, extra),
     do: %{input: Map.merge(%{kind: kind, id: id, section: section}, extra)}
-
-  defp list(token, kind, id, section),
-    do: ok!(token, "list_checkpoints", input(kind, id, section))
-
-  defp read(token, kind, id, section, checkpoint_id),
-    do: ok!(token, "read_checkpoint", input(kind, id, section, %{checkpoint_id: checkpoint_id}))
-
-  defp restore(token, kind, id, section, checkpoint_id, extra),
-    do:
-      ok!(
-        token,
-        "restore_checkpoint",
-        input(kind, id, section, Map.put(extra, :checkpoint_id, checkpoint_id))
-      )
 
   defp text(record, section) do
     record
     |> Map.fetch!(Atlas.RichText.json_attribute(section))
     |> PlainText.render()
-  end
-
-  test "the GM lists, reads and restores a saved version", ctx do
-    save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("First")], ctx.gm)
-    {:ok, first} = Checkpoints.create(target("session", ctx.session.id, :prep))
-
-    save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("Second")], ctx.gm)
-
-    assert %{
-             "revision" => 2,
-             "checkpoints" => [
-               %{"id" => first_id, "revision" => 1, "preview" => "First", "inserted_at" => _}
-             ]
-           } = list(ctx.token, "session", ctx.session.id, "prep")
-
-    assert first_id == first.id
-
-    assert %{
-             "id" => ^first_id,
-             "revision" => 1,
-             "audience" => "gm_only",
-             "blocks" => [%{"type" => "paragraph", "content" => [%{"text" => "First"}]}]
-           } = read(ctx.token, "session", ctx.session.id, "prep", first.id)
-
-    assert %{"saved" => true, "revision" => 3, "audience" => "gm_only"} =
-             restore(ctx.token, "session", ctx.session.id, "prep", first.id, %{
-               expected_revision: 2
-             })
-
-    saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm)
-    assert text(saved, :prep) == "First"
-
-    assert %{"checkpoints" => [%{"revision" => 2}, %{"revision" => 1}]} =
-             list(ctx.token, "session", ctx.session.id, "prep")
   end
 
   test "a player never sees or restores the history of a section they cannot edit", ctx do

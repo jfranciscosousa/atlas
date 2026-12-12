@@ -2,7 +2,7 @@ defmodule AtlasWeb.CampaignRpcTest do
   use AtlasWeb.ConnCase, async: true
 
   import AtlasWeb.RpcHelpers
-  import Atlas.Fixtures, only: [paragraph: 1, save_section: 5, save_section: 6]
+  import Atlas.Fixtures, only: [paragraph: 1, save_section: 5]
 
   alias Atlas.Campaigns.Campaign
 
@@ -23,9 +23,6 @@ defmodule AtlasWeb.CampaignRpcTest do
     {:ok, conn: conn, gm: gm, other: other, other_gm: other_gm, id: id}
   end
 
-  defp save(email, id, text \\ "hi", section \\ :description, opts \\ []),
-    do: save_section(Campaign, id, section, [paragraph(text)], email, opts)
-
   test "a signed-in user creates a campaign, becomes its GM, and sees two empty sections", ctx do
     assert %{
              "success" => true,
@@ -42,22 +39,13 @@ defmodule AtlasWeb.CampaignRpcTest do
     assert id == ctx.id
   end
 
-  test "the GM saves both sections independently", ctx do
-    assert {:ok, %{description_revision: 1}} = save("gm@example.com", ctx.id)
-
-    assert {:ok, %{progress_rewards_revision: 1}} =
-             save("gm@example.com", ctx.id, "loot", :progress_rewards)
-
-    assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{} | _]}} =
-             save("gm@example.com", ctx.id, "hi", :description, revision: 0)
-  end
-
   test "non-members and GMs of other campaigns cannot read or save", ctx do
     for {who, email} <- [{ctx.other, "other@example.com"}, {ctx.other_gm, "other-gm@example.com"}] do
       assert %{"success" => false, "errors" => [%{"type" => "not_found"} | _]} =
                rpc(who, "get_campaign", %{getBy: %{id: ctx.id}, fields: @fields})
 
-      assert {:error, %Ash.Error.Forbidden{}} = save(email, ctx.id)
+      assert {:error, %Ash.Error.Forbidden{}} =
+               save_section(Campaign, ctx.id, :description, [paragraph("hi")], email)
 
       assert %{"success" => true, "data" => data} = rpc(who, "list_campaigns", %{fields: @fields})
       refute ctx.id in Enum.map(data, & &1["id"])
@@ -91,20 +79,5 @@ defmodule AtlasWeb.CampaignRpcTest do
       assert %{"success" => false} =
                rpc(ctx.gm, "create_campaign", %{input: input, fields: @fields})
     end
-  end
-
-  test "the server rejects invalid documents and unsupported schema versions", ctx do
-    bad_doc = [%{paragraph("x") | "type" => "video"}]
-
-    assert {:error, %Ash.Error.Invalid{}} =
-             save_section(Campaign, ctx.id, :description, bad_doc, "gm@example.com")
-
-    assert {:error, %Ash.Error.Invalid{}} =
-             save_section(Campaign, ctx.id, :description, [paragraph("x")], "gm@example.com",
-               schema_version: 2
-             )
-
-    assert %{"data" => %{"descriptionRevision" => 0, "descriptionJson" => []}} =
-             rpc(ctx.gm, "get_campaign", %{getBy: %{id: ctx.id}, fields: @fields})
   end
 end

@@ -72,19 +72,17 @@ defmodule Atlas.Images.ProcessorTest do
     assert {:error, :too_large} = Processor.process(:binary.copy(<<0xFF, 0xD8, 0xFF>>, 9_000_000))
   end
 
-  test "images over the pixel limits are rejected from the header" do
-    # 7000 x 7001 = 49.007 MP is fine; 7100 x 7100 = 50.41 MP is over the per-frame limit.
-    assert {:ok, _} = Processor.process(encode(solid(7000, 7000, [0, 0, 0]), ".png"))
-
-    assert {:error, :too_many_pixels} =
-             Processor.process(encode(solid(7100, 7100, [0, 0, 0]), ".png"))
-
-    assert {:error, :too_many_pixels} =
-             Processor.process(encode(solid(16_384, 8, [0, 0, 0]), ".png"))
+  test "pixel limits apply to each frame and to the whole animation" do
+    assert :ok = Processor.validate_dimensions(10_000, 5_000, 2)
+    assert {:error, :too_many_pixels} = Processor.validate_dimensions(10_000, 5_001, 1)
+    assert {:error, :too_many_pixels} = Processor.validate_dimensions(10_000, 5_000, 3)
   end
 
-  test "an SVG that declares a huge size is rejected" do
-    svg = ~s(<svg xmlns="http://www.w3.org/2000/svg" width="30000" height="30000"></svg>)
+  test "oversized images are rejected from the header" do
+    assert {:error, :too_many_pixels} =
+             Processor.process(encode(solid(16_384, 8, [0, 0, 0]), ".png"))
+
+    svg = ~s(<svg xmlns="http://www.w3.org/2000/svg" width="7100" height="7100"></svg>)
     assert {:error, :too_many_pixels} = Processor.process(svg)
   end
 end
