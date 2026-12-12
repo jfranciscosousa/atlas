@@ -56,6 +56,8 @@ defmodule AtlasWeb.SkillRpcTest do
 
   defp text(json), do: PlainText.render(json)
 
+  defp split_skill_file(text), do: Regex.split(~r/^---\n/m, text, parts: 3)
+
   defp initialize(token) do
     build_conn()
     |> put_req_header("authorization", "Bearer " <> token)
@@ -82,6 +84,47 @@ defmodule AtlasWeb.SkillRpcTest do
     |> json_response(200)
     |> get_in(["result", "tools"])
     |> Map.new(&{&1["name"], &1})
+  end
+
+  defp native_request(conn, method, params) do
+    version = "2026-07-28"
+
+    conn =
+      conn
+      |> put_req_header("accept", "application/json, text/event-stream")
+      |> put_req_header("mcp-protocol-version", version)
+
+    conn =
+      case {method, params} do
+        {"resources/read", %{"uri" => uri}} -> put_req_header(conn, "mcp-name", uri)
+        _ -> conn
+      end
+
+    post(conn, "/mcp", %{
+      jsonrpc: "2.0",
+      id: "skill-request",
+      method: method,
+      params:
+        Map.put(params, "_meta", %{
+          "io.modelcontextprotocol/protocolVersion" => version,
+          "io.modelcontextprotocol/clientCapabilities" => %{
+            "extensions" => %{"io.modelcontextprotocol/skills" => %{}}
+          }
+        })
+    })
+  end
+
+  defp native_conn(token, method) do
+    build_conn()
+    |> put_req_header("authorization", "Bearer " <> token)
+    |> put_req_header("mcp-method", method)
+  end
+
+  defp native(token, method, params \\ %{}) do
+    token
+    |> native_conn(method)
+    |> native_request(method, params)
+    |> json_response(200)
   end
 
   describe "who may use skills" do
@@ -175,6 +218,191 @@ defmodule AtlasWeb.SkillRpcTest do
         assert read["body"] == Atlas.RichText.Markdown.render(detail["bodyJson"])
         assert text(detail["bodyJson"]) == read["body"]
       end
+    end
+
+    test "native discovery advertises skills without changing legacy initialization", ctx do
+      result = native(ctx.token, "server/discover")["result"]
+
+      assert %{
+               "tools" => %{},
+               "resources" => %{},
+               "extensions" => %{"io.modelcontextprotocol/skills" => %{}}
+             } = result["capabilities"]
+
+      refute get_in(initialize(ctx.token), [
+               "capabilities",
+               "extensions",
+               "io.modelcontextprotocol/skills"
+             ])
+
+      assert %{"result" => %{"resources" => []}} = native(ctx.token, "resources/list")
+
+      assert %{"result" => %{"resourceTemplates" => []}} =
+               native(ctx.token, "resources/templates/list")
+    end
+
+    test "native list, get and read match the app and fallback tools", ctx do
+      conn = ctx.token |> native_conn("skills/list") |> native_request("skills/list", %{})
+      assert get_resp_header(conn, "cache-control") == ["no-store"]
+
+      assert %{
+               "id" => "skill-request",
+               "result" => %{
+                 "skills" => entries,
+                 "resultType" => "complete",
+                 "ttlMs" => 0,
+                 "cacheScope" => "private"
+               }
+             } = json_response(conn, 200)
+
+      assert length(entries) == 2
+
+      for skill <- list(ctx.gm) do
+        entry =
+          Enum.find(entries, &(&1["frontmatter"]["metadata"]["atlas-name"] == skill["name"]))
+
+        uri = entry["uri"]
+        name = entry["frontmatter"]["name"]
+        assert name =~ ~r/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/
+        assert byte_size(name) <= 64
+        assert uri == "skill://#{skill["id"]}/#{name}/SKILL.md"
+        assert entry["frontmatter"]["description"] == skill["description"]
+        assert native(ctx.token, "skills/get", %{"uri" => uri})["result"]["skill"] == entry
+
+        assert %{"result" => %{"cacheScope" => "private", "contents" => [file]}} =
+                 native(ctx.token, "resources/read", %{"uri" => uri})
+
+        assert %{"uri" => ^uri, "mimeType" => "text/markdown", "text" => text} = file
+        assert ["", yaml, body] = split_skill_file(text)
+        assert YamlElixir.read_from_string!(yaml) == entry["frontmatter"]
+        assert String.trim(body) == Atlas.RichText.Markdown.render(skill["bodyJson"])
+
+        legacy = ok!(ctx.token, "get_skill", %{input: %{id: skill["id"]}})
+        assert String.trim(body) == legacy["body"]
+        assert [%{"uri" => ^uri, "digest" => digest, "size" => size}] = entry["resources"]
+        assert size == byte_size(text)
+        assert digest == "sha256:" <> Base.encode16(:crypto.hash(:sha256, text), case: :lower)
+      end
+    end
+
+    test "native lookup keeps private and archived skills out of every path", ctx do
+      entries = native(ctx.token, "skills/list")["result"]["skills"]
+
+      recap =
+        Enum.find(entries, &(&1["frontmatter"]["metadata"]["atlas-name"] == "Session recap"))
+
+      uri = recap["uri"]
+      assert native(ctx.token, "skills/get", %{"uri" => uri})["result"]["skill"] == recap
+
+      for user <- [ctx.player_user, ctx.other_user] do
+        token = token_for(user)
+        assert native(token, "skills/list")["result"]["skills"] == []
+
+        for method <- ["skills/get", "resources/read"] do
+          assert %{"error" => %{"code" => -32_602, "message" => "Skill not found"}} =
+                   native(token, method, %{"uri" => uri})
+        end
+      end
+
+      assert %{"success" => true} =
+               rpc(ctx.gm, "archive_skill", %{identity: ctx.recap["id"], fields: ["id"]})
+
+      for method <- ["skills/get", "resources/read"] do
+        assert %{"error" => %{"code" => -32_602, "message" => "Skill not found"}} =
+                 native(ctx.token, method, %{"uri" => uri})
+      end
+
+      refute Enum.any?(native(ctx.token, "skills/list")["result"]["skills"], &(&1["uri"] == uri))
+    end
+
+    test "native skill identity survives edits and the manifest tracks the file", ctx do
+      entry =
+        ctx.token
+        |> native("skills/list")
+        |> get_in(["result", "skills"])
+        |> Enum.find(&(&1["frontmatter"]["metadata"]["atlas-name"] == "Session recap"))
+
+      uri = entry["uri"]
+      id = ctx.recap["id"]
+
+      Fixtures.save_section!(
+        Atlas.Content.Skill,
+        id,
+        :body,
+        [Fixtures.paragraph("Café")],
+        ctx.gm_user
+      )
+
+      modified = native(ctx.token, "skills/get", %{"uri" => uri})["result"]["skill"]
+      assert modified["resources"] != entry["resources"]
+
+      name = "New recap 🔥"
+      description = "Use for a recap: \"quoted\".\n---\nname: not-the-skill"
+
+      assert %{"success" => true} =
+               rpc(ctx.gm, "update_skill", %{
+                 identity: id,
+                 input: %{name: name, description: description},
+                 fields: ["id"]
+               })
+
+      renamed = native(ctx.token, "skills/get", %{"uri" => uri})["result"]["skill"]
+      assert renamed["uri"] == uri
+      assert renamed["frontmatter"]["name"] == entry["frontmatter"]["name"]
+      assert renamed["frontmatter"]["metadata"]["atlas-name"] == name
+      assert renamed["frontmatter"]["description"] == description
+      assert renamed["resources"] != modified["resources"]
+
+      [file] = native(ctx.token, "resources/read", %{"uri" => uri})["result"]["contents"]
+      ["", yaml, body] = split_skill_file(file["text"])
+      assert YamlElixir.read_from_string!(yaml) == renamed["frontmatter"]
+      assert String.trim(body) == "Café"
+    end
+
+    test "native list pages intact manifests, even when skills have the same title", ctx do
+      for _ <- 1..49 do
+        assert %{"success" => true} = create(ctx.gm, "Duplicate")
+      end
+
+      assert %{"skills" => first, "nextCursor" => cursor} =
+               native(ctx.token, "skills/list")["result"]
+
+      assert length(first) == 50
+      second = native(ctx.token, "skills/list", %{"cursor" => cursor})["result"]
+      assert %{"skills" => [last]} = second
+      refute Map.has_key?(second, "nextCursor")
+
+      entries = [last | first]
+      assert entries |> Enum.map(& &1["frontmatter"]["name"]) |> Enum.uniq() |> length() == 51
+
+      for entry <-
+            Enum.filter(entries, &(&1["frontmatter"]["metadata"]["atlas-name"] == "Duplicate")) do
+        assert entry["frontmatter"]["description"] == "Atlas skill: Duplicate"
+        assert [%{"uri" => uri, "digest" => "sha256:" <> _, "size" => size}] = entry["resources"]
+        assert uri == entry["uri"]
+        assert size > 0
+      end
+    end
+
+    test "native requests use the same OAuth, origin and protocol checks", ctx do
+      assert build_conn()
+             |> native_request("skills/list", %{})
+             |> json_response(401)
+
+      assert ctx.token
+             |> native_conn("skills/list")
+             |> put_req_header("origin", "https://untrusted.example")
+             |> native_request("skills/list", %{})
+             |> json_response(403)
+
+      assert %{"error" => %{"code" => -32_020}} =
+               ctx.token
+               |> native_conn("skills/get")
+               |> native_request("skills/list", %{})
+               |> json_response(400)
+
+      assert %{"error" => %{"code" => -32_602}} =
+               native(ctx.token, "skills/list", %{"cursor" => "bad cursor"})
     end
 
     test "get_skill returns Markdown that an agent follows, with no block JSON", ctx do
@@ -408,7 +636,7 @@ defmodule AtlasWeb.SkillRpcTest do
         assert tools[name]["description"] =~ "list_skills", "#{name} does not name list_skills"
       end
 
-      assert tools["list_skills"]["description"] =~ "ALWAYS call this first"
+      assert tools["list_skills"]["description"] =~ "If your client does not load MCP skills"
     end
   end
 end

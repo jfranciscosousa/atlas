@@ -51,6 +51,11 @@ defmodule Atlas.Content.Skill do
       primary? true
       accept [:name, :description]
       change relate_actor(:owner)
+
+      change fn changeset, _context ->
+        name = Ash.Changeset.get_attribute(changeset, :name) || ""
+        Ash.Changeset.force_change_attribute(changeset, :mcp_slug, mcp_slug(name))
+      end
     end
 
     update :update do
@@ -118,6 +123,11 @@ defmodule Atlas.Content.Skill do
       constraints max_length: 1000, trim?: true, allow_empty?: true
     end
 
+    attribute :mcp_slug, :string do
+      allow_nil? false
+      writable? false
+    end
+
     attribute :archived_at, :utc_datetime_usec, public?: true
 
     create_timestamp :inserted_at
@@ -128,6 +138,17 @@ defmodule Atlas.Content.Skill do
     belongs_to :owner, Atlas.Accounts.User do
       allow_nil? false
       attribute_writable? false
+    end
+  end
+
+  defp mcp_slug(name) do
+    case name
+         |> String.replace(~r/[^a-zA-Z0-9]+/, "-")
+         |> String.downcase()
+         |> binary_slice(0, 31)
+         |> String.trim("-") do
+      "" -> "skill"
+      slug -> slug
     end
   end
 end

@@ -51,6 +51,7 @@ defmodule Atlas.MixProject do
       {:ash_typescript, "~> 0.19"},
       {:usage_rules, "~> 1.3", only: [:dev]},
       {:ash_ai, "~> 1.5"},
+      {:ymlr, "~> 5.0"},
       {:tidewave, "~> 0.9.2", only: [:dev]},
       {:ash_oban, "~> 0.10"},
       {:ash_authentication_phoenix, "~> 2.0"},

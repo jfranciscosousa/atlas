@@ -17,6 +17,7 @@ defmodule AtlasWeb.Router do
   pipeline :mcp do
     plug AtlasWeb.Plugs.McpAuth
     plug AtlasWeb.Plugs.McpInputSchema
+    plug AtlasWeb.Plugs.McpSkills, otp_app: :atlas
   end
 
   # The MCP server and its OAuth endpoints. Clients authenticate with a bearer token or none, so

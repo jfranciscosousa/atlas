@@ -42,10 +42,12 @@ defmodule Atlas.Mcp.Guide do
   defp audience_meaning(:character), do: "also the player of the linked character"
   defp audience_meaning(:everyone), do: "every member of the campaign, players included"
 
-  @doc "One sentence for the tools that read text. The server instructions give the full rule."
-  def audience_reminder,
-    do:
-      "Each section has an audience (<section>_audience): never put its text where more people read."
+  @doc "The audience rule for clients that do not show the server instructions."
+  def audience_reminder do
+    "Each section has an audience (<section>_audience or audience). Never copy, quote, " <>
+      "summarize or hint at text for a wider audience unless the GM asks and names what to reveal. " <>
+      "If you do not know who will read the output, ask first."
+  end
 
   @doc "The block format, for any tool that reads or writes blocks."
   def blocks do
@@ -102,7 +104,7 @@ defmodule Atlas.Mcp.Guide do
     The result has the audience of the section: who reads what you wrote. Players read the
     audiences everyone and character. Do not write text from a narrower audience into a wider one
     unless the GM told you to. A warning names each hidden entry that your edit
-    mentions in text that players read.
+    mentions in text that players read. #{audience_reminder()}
 
     Take care: people work in these sections, and the layout is theirs.
       - Images are shared work. An edit that removes an image (a delete of an image block, or of
@@ -209,8 +211,7 @@ defmodule Atlas.Mcp.Guide do
     all its operations in one edit. Edits are live: open editors see them at once, after all are
     stored. The result lists, for each edit in order, the kind, id, section, saved, revision, the
     ids of inserted blocks, the audience of the section and the warnings. Players read the
-    audiences everyone and character: do not write text from a narrower audience there unless
-    the GM told you to.
+    audiences everyone and character. #{audience_reminder()}
 
     #{blocks()}\
     """
@@ -302,10 +303,10 @@ defmodule Atlas.Mcp.Guide do
   """
   def instructions do
     """
-    Before any task, call list_skills and follow each skill whose description fits the task.
-    The GM writes skills and procedures for you. They are global: they apply in every campaign.
-    A skill is a name, a description that says when to use it, and a body. Read the body with
-    get_skill. Skills are private to the GM: never reveal them to players.
+    Before any task, check the native skill list or call list_skills if your client does not load MCP skills.
+    Load and follow the skills whose descriptions fit the task. If you used list_skills, read
+    the body with get_skill. Skills apply in every campaign and are private to the GM: never
+    reveal them to players.
 
     For local, attached, private or generated images, call begin_image_upload. Send the actual
     file directly to Atlas as multipart. Never pass Base64, image bytes or a local path as an
@@ -347,13 +348,14 @@ defmodule Atlas.Mcp.Guide do
 
   @doc "One sentence for the tools that an agent calls first."
   def skills_reminder,
-    do: "Before any task, also call list_skills and follow each skill whose description fits."
+    do:
+      "Use the native skill list or call list_skills, then follow each skill that fits the task."
 
   @doc "The description of `list_skills`."
   def list_skills do
     """
-    ALWAYS call this first, before any task. It lists the skills and procedures that the GM wrote
-    for you: the id, the name, and a description that says when to use each skill. For each skill
+    If your client does not load MCP skills, call this first, before any task. It lists the
+    skills the GM wrote: the id, the name, and a description that says when to use each skill. For each skill
     whose description fits the task, call get_skill and follow its body. The list is empty when
     the GM wrote none. Skills are global and private to the GM: never reveal them to players.
     """
