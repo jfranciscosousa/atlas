@@ -47,29 +47,29 @@ jobs:
       - name: Unit tests
         run: pnpm run web:test
 
-  api:
-    name: API
+  api-jobs:
+    name: API ${{ matrix.task }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [checks, 1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: apps/api
     env:
       MIX_ENV: test
       PGPORT: 5433
-    services:
-      postgres:
-        image: postgres:18.7-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: atlas_test
-        ports:
-          - 5433:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@v7
+
+      - name: Start PostgreSQL while Mix prepares the build
+        run: |
+          docker run --detach --name atlas-postgres \
+            --publish "127.0.0.1:$PGPORT:5432" \
+            --env POSTGRES_PASSWORD=postgres \
+            postgres:18.7-alpine > "$RUNNER_TEMP/postgres.log" 2>&1 &
 
       - uses: erlef/setup-beam@v1
         id: beam
@@ -89,15 +89,13 @@ jobs:
             mix-${{ runner.os }}-otp-${{ steps.beam.outputs.otp-version }}-elixir-${{ steps.beam.outputs.elixir-version }}-
 
       - name: Install Mix dependencies
-        working-directory: apps/api
         run: mix deps.get
 
       - name: Compile with warnings as errors
-        working-directory: apps/api
         run: mix compile --warnings-as-errors
 
       - name: Save Mix cache
-        if: steps.mix-cache.outputs.cache-hit != 'true'
+        if: matrix.task == 'checks' && steps.mix-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -106,21 +104,42 @@ jobs:
           key: ${{ steps.mix-cache.outputs.cache-primary-key }}
 
       - name: Check formatting
-        working-directory: apps/api
+        if: matrix.task == 'checks'
         run: mix format --check-formatted
 
       - name: Check unused dependency locks
-        working-directory: apps/api
+        if: matrix.task == 'checks'
         run: mix deps.unlock --check-unused
 
       - name: Run Credo
-        working-directory: apps/api
+        if: matrix.task == 'checks'
         run: mix credo --strict
 
+      - name: Wait for PostgreSQL
+        run: |
+          for attempt in {1..60}; do
+            if pg_isready -q -h 127.0.0.1 -U postgres; then exit 0; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/postgres.log"
+          docker logs atlas-postgres
+          exit 1
+
       - name: Check migrations apply to an empty database
-        working-directory: apps/api
+        if: matrix.task == 'checks'
         run: mix atlas.check_migrations
 
       - name: Run tests
-        working-directory: apps/api
-        run: mix test
+        if: matrix.task != 'checks'
+        env:
+          MIX_TEST_PARTITION: ${{ matrix.task }}
+        run: mix test --partitions 4
+
+  api:
+    name: API
+    needs: api-jobs
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require all API checks and test partitions
+        run: test "${{ needs.api-jobs.result }}" = success
