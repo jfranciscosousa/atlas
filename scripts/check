@@ -1,0 +1,283 @@
+#!/usr/bin/env node
+"use strict";
+
+const { execFileSync, spawnSync } = require("node:child_process");
+const { existsSync } = require("node:fs");
+const { join } = require("node:path");
+
+const USAGE = `Usage: scripts/check [--dry-run]
+
+Detect the surfaces changed since the merge-base with origin/master, run the
+matching precommit command, and print focused test commands to run next.
+
+Options:
+  --dry-run  Print the precommit command and focused tests without running them.
+  -h, --help Show this help.
+`;
+
+const API_PREFIX = "apps/api/";
+const WEB_PREFIX = "apps/web/";
+
+function git(args, cwd) {
+  return execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+}
+
+function repoRoot(cwd) {
+  try {
+    return git(["rev-parse", "--show-toplevel"], cwd).trim();
+  } catch {
+    throw new Error("scripts/check must run inside a Git repository.");
+  }
+}
+
+function mergeBase(root) {
+  try {
+    return git(["merge-base", "HEAD", "origin/master"], root).trim();
+  } catch {
+    throw new Error(
+      "Cannot find origin/master. Fetch it with `git fetch origin master` and try again.",
+    );
+  }
+}
+
+function parseNameStatus(output) {
+  const fields = output.split("\0");
+  const entries = [];
+  for (let index = 0; index < fields.length; ) {
+    const status = fields[index++];
+    if (!status) continue;
+    const code = status[0];
+    if (code === "R" || code === "C") {
+      entries.push({ status: code, from: fields[index++], to: fields[index++] });
+    } else {
+      entries.push({ status: code, path: fields[index++] });
+    }
+  }
+  return entries;
+}
+
+function changedFiles(root, base) {
+  const tracked = parseNameStatus(
+    git(["diff", "--name-status", "-z", "--find-renames", base], root),
+  );
+  const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"], root)
+    .split("\0")
+    .filter(Boolean)
+    .map(path => ({ status: "A", path }));
+  return [...tracked, ...untracked];
+}
+
+function entryPaths(entry) {
+  return entry.from ? [entry.from, entry.to] : [entry.path];
+}
+
+function classifyPath(path) {
+  if (path.startsWith(API_PREFIX)) return "api";
+  if (path.startsWith(WEB_PREFIX)) return "web";
+  if (path.startsWith("packages/api-client/")) return "api-client";
+  if (path.startsWith("scripts/")) return "tooling";
+  if (path.startsWith(".github/")) return "ci";
+  if (path.startsWith("docs/") || path.endsWith(".md")) return "docs";
+  return "unknown";
+}
+
+function choosePrecommit(surfaces) {
+  if (surfaces.size === 0) return null;
+  if (surfaces.size === 1 && surfaces.has("api")) {
+    return {
+      command: "mix",
+      args: ["precommit"],
+      cwd: "apps/api",
+      display: "cd apps/api && mix precommit",
+      reason: "Every changed file is under apps/api.",
+    };
+  }
+  const names = [...surfaces].sort().join(", ");
+  const fallback = surfaces.has("unknown") || surfaces.size > 1;
+  return {
+    command: "pnpm",
+    args: ["run", "precommit"],
+    cwd: ".",
+    display: "pnpm run precommit",
+    reason: fallback
+      ? `Unknown or mixed surfaces (${names}) fall back to the root precommit.`
+      : `Changes cover ${names}; the root precommit checks every surface.`,
+  };
+}
+
+function apiTestFor(path) {
+  const relative = path.slice(`${API_PREFIX}lib/`.length);
+  return `${API_PREFIX}test/${relative.replace(/\.ex$/, "_test.exs")}`;
+}
+
+function webTestFor(path) {
+  if (path.endsWith(".ts")) return path.replace(/\.ts$/, ".test.ts");
+  if (path.endsWith(".tsx")) return path.replace(/\.tsx$/, ".test.tsx");
+  return null;
+}
+
+function scriptTestFor(path) {
+  return `${path.replace(/\.(?:cjs|mjs|js)$/, "")}.test.cjs`;
+}
+
+function quote(path) {
+  return /^[\w./-]+$/.test(path) ? path : "'" + path.replaceAll("'", "'\\''") + "'";
+}
+
+function recommendTests(changed, root, exists = existsSync) {
+  const commands = new Set();
+  const unmatchedWeb = [];
+  const unmatchedApi = [];
+  for (const entry of changed) {
+    const path = entry.to ?? entry.path;
+    const deleted = entry.status === "D";
+    if (path.startsWith(API_PREFIX)) {
+      if (!deleted && path.startsWith("apps/api/test/") && path.endsWith("_test.exs")) {
+        commands.add(`(cd apps/api && mix test ${quote(path.slice(API_PREFIX.length))})`);
+      } else if (path.startsWith("apps/api/lib/") && path.endsWith(".ex")) {
+        const test = apiTestFor(path);
+        if (!deleted && exists(join(root, test))) {
+          commands.add(`(cd apps/api && mix test ${quote(test.slice(API_PREFIX.length))})`);
+        } else {
+          commands.add("(cd apps/api && mix test --stale)");
+          unmatchedApi.push(path);
+        }
+      } else {
+        unmatchedApi.push(path);
+      }
+    } else if (path.startsWith(WEB_PREFIX)) {
+      const test = /\.test\.tsx?$/.test(path) ? path : webTestFor(path);
+      if (!deleted && test && exists(join(root, test))) {
+        commands.add(`pnpm --filter @atlas/web exec vitest run ${quote(test.slice(WEB_PREFIX.length))}`);
+      } else {
+        unmatchedWeb.push(path);
+      }
+    } else if (!deleted && path.startsWith("scripts/")) {
+      const test = path.endsWith(".test.cjs") ? path : scriptTestFor(path);
+      if (exists(join(root, test))) commands.add(`node --test ${quote(test)}`);
+    }
+  }
+  return { commands: [...commands].sort(), unmatchedWeb, unmatchedApi };
+}
+
+function runCommand(command, args, cwd) {
+  const result = spawnSync(command, args, { cwd, stdio: "inherit" });
+  if (result.error) {
+    process.stderr.write(`Cannot run ${command}: ${result.error.message}\n`);
+    return 1;
+  }
+  if (result.signal) {
+    process.stderr.write(`${command} stopped by ${result.signal}.\n`);
+    return 1;
+  }
+  return result.status ?? 1;
+}
+
+function formatEntry(entry) {
+  if (entry.from) return `${entry.status} ${entry.from} -> ${entry.to}`;
+  return `${entry.status} ${entry.path}`;
+}
+
+function main(argv = process.argv.slice(2)) {
+  let dryRun = false;
+  for (const arg of argv) {
+    if (arg === "--dry-run") {
+      dryRun = true;
+    } else if (arg === "--help" || arg === "-h") {
+      process.stdout.write(USAGE);
+      return 0;
+    } else {
+      process.stderr.write(`Unknown option: ${arg}\n\n${USAGE}`);
+      return 1;
+    }
+  }
+
+  let root;
+  let base;
+  let changed;
+  try {
+    root = repoRoot(process.cwd());
+    base = mergeBase(root);
+    changed = changedFiles(root, base);
+  } catch (error) {
+    process.stderr.write(`scripts/check: ${error.message}\n`);
+    return 1;
+  }
+
+  if (changed.length === 0) {
+    console.log(`No changes since ${base} (merge-base with origin/master).`);
+    return 0;
+  }
+
+  const surfaces = new Set();
+  for (const entry of changed) {
+    for (const path of entryPaths(entry)) surfaces.add(classifyPath(path));
+  }
+
+  const plan = choosePrecommit(surfaces);
+  const tests = recommendTests(changed, root);
+
+  console.log(`Base: ${base} (merge-base with origin/master)`);
+  console.log(`Surfaces: ${[...surfaces].sort().join(", ")}`);
+  console.log("Changed files:");
+  for (const entry of changed) console.log(`  ${formatEntry(entry)}`);
+
+  console.log("");
+  console.log(`Precommit: ${plan.display}`);
+  console.log(`Reason: ${plan.reason}`);
+
+  if (tests.commands.length > 0) {
+    console.log("");
+    console.log("Focused tests (not run):");
+    for (const command of tests.commands) console.log(`  ${command}`);
+  }
+
+  if (tests.unmatchedApi.length) {
+    console.log("Choose API tests manually. --stale misses atom references, support, config and migrations:");
+    for (const path of tests.unmatchedApi) console.log(`  ${path}`);
+  }
+
+  if (tests.unmatchedWeb.length > 0) {
+    console.log("");
+    console.log("No direct web test for:");
+    for (const path of tests.unmatchedWeb) console.log(`  ${path}`);
+    console.log("Choose tests that cover the change.");
+  }
+
+  if (dryRun) {
+    console.log("");
+    console.log("Dry run: precommit not run.");
+    return 0;
+  }
+
+  console.log("");
+  if (git(["rev-parse", "--git-dir"], root).trim() === ".git") {
+    console.error("Run precommit in a linked worktree, not the main checkout.");
+    return 1;
+  }
+  console.log(`Running: ${plan.display}`);
+  return runCommand(plan.command, plan.args, join(root, plan.cwd));
+}
+
+if (require.main === module) {
+  process.exitCode = main();
+}
+
+module.exports = {
+  apiTestFor,
+  changedFiles,
+  choosePrecommit,
+  classifyPath,
+  formatEntry,
+  mergeBase,
+  parseNameStatus,
+  recommendTests,
+  runCommand,
+  scriptTestFor,
+  webTestFor,
+};
