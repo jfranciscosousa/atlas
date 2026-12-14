@@ -37,49 +37,18 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
   `mix test <paths>` in `apps/api`, `pnpm --filter @atlas/web exec vitest run <paths>` for the web.
   `mix test --stale` finds backend tests that reference a changed module. It cannot see references
   by atom only, such as an Ash domain, or changes to `test/support`, `config`, and migrations.
-  Do not run the full suites locally unless the change affects most of the app.
+- Do not run the full suites locally unless the change affects most of the app.
 - CI runs the full backend and web suites and is the merge gate: merge only after CI is green.
 - Fix failures before reporting completion.
-- Apply every new migration to the development database yourself. Do not ask. Use your worktree's
-  database (`atlas_dev_<slug>`), not `atlas_dev`. One PostgreSQL server on port 5432 holds all of them.
-- PostgreSQL runs as the systemd user service `atlas-postgres` (`mise run db:install` sets it up;
-  `scripts/db-service status` checks it). Never start it with `pg_ctl` from your shell: it stops when
-  your session ends. Never run `initdb`, or delete a data directory. If the server is down, run
-  `mise run db:start`.
+- Apply every new migration to the development database yourself. Use your worktree's database
+  (`atlas_dev_<slug>`), not `atlas_dev`. One PostgreSQL server on port 5432 holds all of them.
 - `mix precommit` also runs `mix atlas.check_migrations`: every migration must apply to an empty
   database. A migration must not read a table that a later migration creates.
-- A worktree has its own databases, `atlas_dev_<slug>` and `atlas_test_<slug>`. `scripts/worktree-setup`
-  creates them and copies built dependencies from the main checkout. T3 Code runs it on worktree creation (`t3.json`).
-  Run it yourself when `deps` is missing or a mix task fails on an unknown dependency. It prints one line
-  per step and keeps the full output in a log file. `scripts/worktree-doctor` checks that the worktree is
-  ready and prints the fix for each failure. Setup is safe: it calls
-  `scripts/refresh-main`, which fast-forwards the main checkout only when it is clean and on `master`, and
-  builds its dependencies. `scripts/refresh-main` is also safe to run alone. Do not pass `--skip-refresh` unless
-  you are offline. Give `scripts/worktree-setup` a timeout of at least 600 s. Never run Mix in the main
-  checkout: the timer owns its builds.
-- A systemd user timer runs `scripts/refresh-main --warm` every 15 minutes. It updates the main checkout
-  and, when `master` has a new commit, compiles dev and test, so new
-  worktrees copy a current build. Install it with `mise run refresh:install`. Check it with
-  `scripts/refresh-service status`. Run it now with `scripts/refresh-service run`.
-  `scripts/worktree-prune` lists the databases of deleted worktrees; `--force` drops them.
-  `scripts/worktree-cleanup` does not run by itself. Run it by hand. It removes old, clean, fully merged
-  worktrees and prunes; it only lists them unless you pass `--force`.
-- Start the dev servers with `scripts/dev --detach`. They run as a systemd user service, so they survive
-  the end of your shell. `scripts/dev status|logs|stop` act on this worktree only. Never use `pkill`,
-  `killall` or `nohup` for the servers: `pkill -f` kills other worktrees' servers and your own shell.
-  `pnpm run dev` runs them in the foreground. A worktree gets its own ports (web 3100-3499,
-  API 4100-4499) from its directory name; the main checkout keeps 3000 and 4000. The script prints the URLs.
 - Shell commands run with `LANG=C.UTF-8` (set in `mise.toml`). Do not export a locale yourself.
-- To sign in during manual or browser checks, use `agent@example.com` / `dev-password-123`. Setup creates
-  it in every worktree database. `mix atlas.dev_user [EMAIL]` creates or confirms any account without the
-  confirmation email. It does not run in production.
-- Use `scripts/browser` instead of `agent-browser`. It gives each worktree its own browser session, so
-  agents in different worktrees do not share tabs or cookies. Never run `agent-browser close --all`.
-  Before `open` and `auth login` on a local URL it checks the web server, the API and the database, and
-  names the fault. Read that message before you retry a sign-in.
-- To sign in, use an auth profile. Save it once, then log in with the URL of the dev server you started:
-  `printf %s dev-password-123 | scripts/browser auth save atlas-dev --url http://localhost:3000/sign-in --username agent@example.com --password-stdin`
-  `scripts/browser auth login atlas-dev --url <web URL from pnpm run dev>/sign-in`
+
+Read `docs/worktrees.md` before you create or clean up a worktree, start or stop PostgreSQL or the
+dev servers, or run a worktree script. Read `docs/browser-sign-in.md` before a manual or browser
+check, or before you open a local page or sign in.
 
 ## Git
 
@@ -87,38 +56,21 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
   that is the only branch you create.
 - Commit to `master` and push only when the user says to push to `master`.
 
+## Definition of done
+
+- **Scope**: the diff changes only what the task needs. Revert unrelated edits.
+- **Duplication**: each fact and rule has one source. Link to it; do not copy it.
+- **Narrow reads**: read the files and sections the change touches. Search first, and open a whole
+  file or directory only when the task needs it.
+- **Focused verification**: run the narrowest check and tests that cover the change. Report the
+  exact command and result, and name what you did not run.
+- **Measured results**: report measured numbers, such as test counts and before/after sizes, not
+  estimates. List limitations separately.
+
 ## Page titles
 
-The browser tab title tells a person which page a tab shows. A person may have many Atlas tabs open
-and reads only the start of each title. Every page must set its title.
-
-- Format: `{Page} · {Container} · Atlas`. List the parts from the most specific to the least
-  specific. The separator is ` · `. `pageTitle()` in `apps/web/src/lib/page-title.ts` builds the
-  string and always adds `Atlas` last. Do not build a title by hand.
-- Page: the name of the thing the page shows. A list page uses its heading ("Sessions", "Notes",
-  "World", "Archived notes"). A detail page uses the name of the item: a session uses
-  `sessionLabel()` ("Session 3: The Sunken Keep"), a character uses its name or "Unnamed
-  character", a note, entry, or skill uses its name. The campaign page uses the campaign name.
-- Container: the campaign name for every page inside a campaign. A skill page uses "Skills",
-  because a skill belongs to no campaign. A page outside a campaign has no container
-  ("Campaigns", "Settings", "Your profile", "Sign in").
-- Preview as player: put "Player preview" between the page and the campaign name, for example
-  `Count Strahd · Player preview · Curse of Strahd · Atlas`. Use `PREVIEW_TITLE`.
-- Do not put filters, search queries, sort order, page numbers, counts, or the active tab in a
-  title. Only a change of page changes the title. The archived view is a page of its own.
-- Error and empty states have titles too: "Session not found", "Invalid invitation", "Page not
-  found", "Connection error". Use the `NotFound` component for a missing resource. It sets the
-  title. Do not copy its markup into a route.
-- How: call `usePageTitle(...parts)` from `apps/web/src/hooks/use-page-title.ts` in the component
-  that renders the page. Pass names that the component reads from the query cache, not from the
-  route loader, so a rename changes the tab at once. Do not use the route `head`: it runs once
-  when the route loads. The root route keeps `Atlas` as the fallback for the first load.
-- A route that only renders a shared component, such as `AuthForm` or `EntryPage`, leaves the call
-  to that component. Add the route to `DELEGATES` in `apps/web/src/lib/page-title.test.ts`.
-- `page-title.test.ts` fails for a route file that never calls `usePageTitle`. Fix the page, not
-  the test.
-- Check a new page in the browser with `scripts/browser get title`, including a rename on the
-  page and the not-found case.
+Every page sets its browser tab title. Read `docs/page-titles.md` before you add a page or change
+its title.
 
 ## Product rules and documentation
 
