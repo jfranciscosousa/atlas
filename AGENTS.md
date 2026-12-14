@@ -46,9 +46,9 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
   database. A migration must not read a table that a later migration creates.
 - Shell commands run with `LANG=C.UTF-8` (set in `mise.toml`). Do not export a locale yourself.
 
-Read `docs/worktrees.md` before you create or clean up a worktree, start or stop PostgreSQL or the
-dev servers, or run a worktree script. Read `docs/browser-sign-in.md` before a manual or browser
-check, or before you open a local page or sign in.
+Never run Mix in the main checkout. Read `docs/worktrees.md` for missing dependencies, worktree
+scripts, setup, cleanup, PostgreSQL and dev server operations. Read `docs/browser-sign-in.md`
+before manual checks, browser use or sign-in. Use `scripts/browser` for browser work.
 
 ## Git
 
@@ -58,11 +58,11 @@ check, or before you open a local page or sign in.
 
 ## Definition of done
 
-- **Scope**: the diff changes only what the task needs. Revert unrelated edits.
-- **Duplication**: each fact and rule has one source. Link to it; do not copy it.
+- **Scope**: verify the original request. Leave unrelated user changes intact.
+- **Duplication**: check callers for repeated logic. Reuse existing code before adding abstractions.
 - **Narrow reads**: read the files and sections the change touches. Search first, and open a whole
   file or directory only when the task needs it.
-- **Focused verification**: run the narrowest check and tests that cover the change. Report the
+- **Focused verification**: run the required checks and focused tests. Report the
   exact command and result, and name what you did not run.
 - **Measured results**: report measured numbers, such as test counts and before/after sizes, not
   estimates. List limitations separately.
