@@ -37,8 +37,8 @@ export function searchQueryOptions(
         ...(offset && { offset }),
       },
     },
+    "Could not search.",
     {
-      fallback: "Could not search.",
       // Entries change often, and a search is cheap to repeat.
       staleTime,
     }

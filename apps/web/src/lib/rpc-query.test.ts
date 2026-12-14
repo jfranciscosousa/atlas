@@ -1,10 +1,16 @@
 import { expectTypeOf, test, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
 import assert from "node:assert/strict";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getNote, listNotes } from "@atlas/api-client";
 
-import { patchMetadata, rpcKey, rpcQuery } from "./rpc-query.ts";
-import { notesQueryOptions } from "../hooks/use-notes.ts";
+import { metadataWrite, rpcKey, rpcQuery } from "./rpc-query.ts";
+import {
+  notesQueryOptions,
+  useNoteArchiveChange,
+  useNoteCreate,
+} from "../hooks/use-notes.ts";
 
 test("one partial key matches the active and archived lists of a campaign only", () => {
   const client = new QueryClient();
@@ -33,7 +39,7 @@ test("the selected fields determine both the cache key and the result type", asy
     .mockResolvedValue(Response.json({ success: true, data: { id: "n" } }));
   const query = rpcQuery(getNote)(
     { getBy: { id: "n" }, fields: ["id"] },
-    { fallback: "Missing" }
+    "Missing"
   );
   assert.equal(request.mock.calls.length, 0);
   assert.notDeepEqual(
@@ -57,9 +63,9 @@ test("metadata writes preserve live sections and only patch the matching cached 
   const client = new QueryClient();
   const query = rpcQuery(getNote)(
     { getBy: { id: "n" }, fields: ["id", "title", "bodyJson"] },
-    { fallback: "Missing" }
+    "Missing"
   );
-  const patch = patchMetadata(query);
+  const { onSuccess: patch } = metadataWrite(query);
   patch({ title: "Not loaded" }, client);
   assert.equal(client.getQueryData(query.queryKey), undefined);
   const bodyJson = [{ text: "Live" }];
@@ -71,4 +77,55 @@ test("metadata writes preserve live sections and only patch the matching cached 
     title: "New",
     bodyJson,
   });
+});
+
+test("creating a note leaves lists alone; archiving and restoring refresh only its campaign", async () => {
+  const client = new QueryClient({
+    defaultOptions: { mutations: { meta: { csrfToken: "csrf" } } },
+  });
+  const active = notesQueryOptions("a").queryKey;
+  const archived = notesQueryOptions("a", true).queryKey;
+  const other = notesQueryOptions("b").queryKey;
+  const requests: unknown[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) => {
+    assert.ok(typeof init?.body === "string");
+    requests.push(JSON.parse(init.body));
+    return Response.json({ success: true, data: { id: "n" } });
+  });
+
+  function useActions() {
+    const create = useNoteCreate("a", { sessionId: "s" });
+    const archive = useNoteArchiveChange("a", false);
+    const restore = useNoteArchiveChange("a", true);
+    return { create, archive, restore };
+  }
+  let actions!: ReturnType<typeof useActions>;
+  function Probe() {
+    actions = useActions();
+    return null;
+  }
+  renderToStaticMarkup(
+    createElement(QueryClientProvider, { client }, createElement(Probe))
+  );
+
+  const keys = [active, archived, other];
+  const invalidated = () =>
+    keys.map(key => client.getQueryState(key)?.isInvalidated);
+  for (const key of keys) client.setQueryData(key, []);
+  const note = await actions.create.mutateAsync();
+  assert.deepEqual(invalidated(), [false, false, false]);
+  for (const mutation of [actions.archive, actions.restore]) {
+    for (const key of keys) client.setQueryData(key, []);
+    await mutation.mutateAsync(note.id);
+    assert.deepEqual(invalidated(), [true, true, false]);
+  }
+  assert.deepEqual(requests, [
+    {
+      action: "create_note",
+      input: { campaignId: "a", sessionId: "s", title: "Untitled note" },
+      fields: ["id"],
+    },
+    { action: "archive_note", identity: "n", fields: ["id"] },
+    { action: "restore_note", identity: "n", fields: ["id"] },
+  ]);
 });

@@ -18,7 +18,7 @@ export function invitationByTokenQueryOptions(token: string) {
       input: { token },
       fields: ["campaignId", "campaignName", "gmName"],
     },
-    { fallback: "Could not check the invitation." }
+    "Could not check the invitation."
   );
 }
 
@@ -26,17 +26,15 @@ export function useJoinCampaign(userId: string) {
   return useRpcMutation(
     joinCampaign,
     (run, token: string) => run({ input: { token }, fields: ["campaignId"] }),
-    {
-      fallback: "Could not join the campaign.",
-      invalidate: [campaignsKey(userId)],
-    }
+    "Could not join the campaign.",
+    { invalidate: [campaignsKey(userId)] }
   );
 }
 
 export function activeInvitationQueryOptions(campaignId: string) {
   return rpcQuery(getActiveInvitation)(
     { input: { campaignId }, fields: ["id", "token"] },
-    { fallback: "Could not load the invite link." }
+    "Could not load the invite link."
   );
 }
 
@@ -44,10 +42,8 @@ export function useInvitationCreate(campaignId: string) {
   return useRpcMutation(
     createInvitation,
     (run, _: void) => run({ input: { campaignId }, fields: ["id"] }),
-    {
-      fallback: "Could not create the invite link.",
-      invalidate: [invitationKey(campaignId)],
-    }
+    "Could not create the invite link.",
+    { invalidate: [invitationKey(campaignId)] }
   );
 }
 
@@ -55,9 +51,7 @@ export function useInvitationRevoke(campaignId: string) {
   return useRpcMutation(
     revokeInvitation,
     (run, id: string) => run({ identity: id, fields: ["id"] }),
-    {
-      fallback: "Could not revoke the invite link.",
-      invalidate: [invitationKey(campaignId)],
-    }
+    "Could not revoke the invite link.",
+    { invalidate: [invitationKey(campaignId)] }
   );
 }

@@ -1,7 +1,8 @@
 import {
   queryOptions,
   useMutation,
-  useQueryClient,
+  useSuspenseQuery,
+  type UseSuspenseQueryOptions,
   type DataTag,
   type QueryClient,
   type QueryKey,
@@ -41,11 +42,6 @@ export function rpcKey<A extends Action>(
   return scope === undefined ? key : [...key, scope];
 }
 
-// Mutation variables default to the action's `input`. Annotate the parameter to override.
-type InputOf<A extends Action> = Parameters<A>[0] extends { input?: infer I }
-  ? Exclude<I, undefined>
-  : never;
-
 function unwrap<T>(result: Result<T>, fallback: string) {
   if (!result.success) throw new Error(result.errors[0]?.message ?? fallback);
   return result.data;
@@ -72,16 +68,11 @@ export function rpcQuery<C extends object, T>(
 ) {
   return (
     config: C,
+    fallback: string,
     {
-      fallback,
       scope,
       ...options
-    }: {
-      fallback: string;
-      scope?: unknown;
-      staleTime?: number;
-      retry?: boolean;
-    }
+    }: { scope?: unknown; staleTime?: number; retry?: boolean } = {}
   ) =>
     queryOptions({
       queryKey: rpcKey(action, config, scope),
@@ -92,13 +83,27 @@ export function rpcQuery<C extends object, T>(
     });
 }
 
+export function suspenseHook<Args extends unknown[], T>(
+  options: (...args: Args) => UseSuspenseQueryOptions<T>
+) {
+  return function useResource(...args: Args) {
+    return useSuspenseQuery(options(...args));
+  };
+}
+
+// A refetch must not replace a document owned by a live editor.
+export const liveDocument = { staleTime: Infinity };
+
 // Live editors own section JSON. A metadata write must not replace it or seed a partial record.
-export function patchMetadata<T extends { id: string }>({
-  queryKey,
-}: {
-  queryKey: DataTag<QueryKey, T, Error>;
-}) {
-  return (data: Partial<T>, client: QueryClient) => {
+export function metadataWrite<T extends { id: string }>(
+  {
+    queryKey,
+  }: {
+    queryKey: DataTag<QueryKey, T, Error>;
+  },
+  ...invalidate: QueryKey[]
+) {
+  function onSuccess(data: Partial<T>, client: QueryClient) {
     const metadata = Object.fromEntries(
       Object.entries(data).filter(
         ([key]) => key !== "id" && !key.endsWith("Json")
@@ -109,28 +114,45 @@ export function patchMetadata<T extends { id: string }>({
         ? { ...current, ...metadata }
         : current
     );
-  };
+  }
+  return { onSuccess, invalidate };
+}
+
+// The destination reloads the list on the next visit. Refetching now would flash the new row.
+export function useCreateAndOpen<const Input, Variables = void>(
+  action: (config: {
+    input: Input;
+    fields: ["id"];
+  }) => Promise<Result<{ id: string }>>,
+  input: (variables: Variables) => Input,
+  fallback: string
+) {
+  return useRpcMutation(
+    action,
+    (run, variables: Variables) =>
+      run({ input: input(variables), fields: ["id"] }),
+    fallback
+  );
 }
 
 /** `invalidate` lists keys from `rpcKey` to refetch after success. */
-export function useRpcMutation<A extends Action, T, V = InputOf<A>>(
+export function useRpcMutation<A extends Action, T, V>(
   action: A,
   call: (run: A, variables: V) => Promise<Result<T>>,
+  fallback: string,
   {
-    fallback,
     invalidate = [],
     onSuccess,
   }: {
-    fallback: string;
     invalidate?: QueryKey[];
-    onSuccess?: (data: NoInfer<T>, queryClient: QueryClient) => unknown;
-  }
+    onSuccess?: (data: T, queryClient: QueryClient) => unknown;
+  } = {}
 ) {
-  const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: rpcKey(action),
     mutationFn: async (variables: V, { meta }) =>
       unwrap(await call(withTransport(action, meta), variables), fallback),
-    onSuccess: async data => {
+    onSuccess: async (data, _variables, _result, { client: queryClient }) => {
       await onSuccess?.(data, queryClient);
       await Promise.all(
         invalidate.map(queryKey => queryClient.invalidateQueries({ queryKey }))

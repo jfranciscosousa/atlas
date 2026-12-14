@@ -1,4 +1,3 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   createSession,
   draftSessionLog,
@@ -8,9 +7,12 @@ import {
 } from "@atlas/api-client";
 
 import {
-  patchMetadata,
+  metadataWrite,
   rpcKey,
   rpcQuery,
+  suspenseHook,
+  liveDocument,
+  useCreateAndOpen,
   useRpcMutation,
 } from "../lib/rpc-query.ts";
 
@@ -25,21 +27,17 @@ export function sessionsQueryOptions(campaignId: string) {
       input: { campaignId },
       fields: ["id", "number", "title", "playedOn", "status"],
     },
-    { fallback: "Could not load the sessions." }
+    "Could not load the sessions."
   );
 }
 
-export function useSessionsList(campaignId: string) {
-  return useSuspenseQuery(sessionsQueryOptions(campaignId));
-}
+export const useSessionsList = suspenseHook(sessionsQueryOptions);
 
-// No list refetch here: the list route reloads on every visit, and a refetch would flash the
-// new session in the list before its page opens.
 export function useSessionCreate(campaignId: string) {
-  return useRpcMutation(
+  return useCreateAndOpen(
     createSession,
-    (run, _: void) => run({ input: { campaignId }, fields: ["id"] }),
-    { fallback: "Could not create the session." }
+    () => ({ campaignId }),
+    "Could not create the session."
   );
 }
 
@@ -59,17 +57,12 @@ export function sessionQueryOptions(sessionId: string) {
         "prepJson",
       ],
     },
-    {
-      fallback: "Session not found.",
-      // The editors own the documents after load. A refetch must not replace them.
-      staleTime: Infinity,
-    }
+    "Session not found.",
+    liveDocument
   );
 }
 
-export function useSession(sessionId: string) {
-  return useSuspenseQuery(sessionQueryOptions(sessionId));
-}
+export const useSession = suspenseHook(sessionQueryOptions);
 
 export function useSessionDetails(campaignId: string, sessionId: string) {
   return useRpcMutation(
@@ -87,11 +80,8 @@ export function useSessionDetails(campaignId: string, sessionId: string) {
         input,
         fields: ["title", "playedOn", "status"],
       }),
-    {
-      fallback: "Could not update the session.",
-      onSuccess: patchMetadata(sessionQueryOptions(sessionId)),
-      invalidate: [sessionsKey(campaignId)],
-    }
+    "Could not update the session.",
+    metadataWrite(sessionQueryOptions(sessionId), sessionsKey(campaignId))
   );
 }
 
@@ -104,6 +94,6 @@ export function useSessionDraftLog(sessionId: string) {
         input: { id: sessionId },
         fields: ["draft", "conflicts"],
       }),
-    { fallback: "Could not draft the log." }
+    "Could not draft the log."
   );
 }

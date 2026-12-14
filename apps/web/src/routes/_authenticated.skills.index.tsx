@@ -8,8 +8,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 
 import {
   skillsQueryOptions,
-  useSkillArchive,
-  useSkillRestore,
+  useSkillArchiveChange,
   useSkillsList,
 } from "../hooks/use-skills";
 import { usePageTitle } from "../hooks/use-page-title";
@@ -52,9 +51,7 @@ function SkillsPage() {
   const skills = useSkillsList(user.id, archived).data;
   // Only an account that is the GM of a campaign creates a skill.
   const canCreate = useCampaignsList(user.id).data.some(c => c.isGm);
-  const archiveSkill = useSkillArchive(user.id);
-  const restoreSkill = useSkillRestore(user.id);
-  const archive = archived ? restoreSkill : archiveSkill;
+  const archive = useSkillArchiveChange(user.id, archived);
   usePageTitle(archived ? "Archived skills" : "Skills");
 
   return (

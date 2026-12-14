@@ -23,7 +23,8 @@ const listKey = (address: SectionAddress) =>
 function listOptions(address: SectionAddress) {
   return rpcQuery(listCheckpoints)(
     { input: { ...address, limit: 50 } },
-    { fallback: "Could not load the history.", staleTime: 0 }
+    "Could not load the history.",
+    { staleTime: 0 }
   );
 }
 
@@ -42,7 +43,7 @@ export function useCheckpointVersion(
 ) {
   const options = rpcQuery(readCheckpoint)(
     { input: { ...address, checkpointId: checkpointId ?? "" } },
-    { fallback: "Could not load this version." }
+    "Could not load this version."
   );
   return useQuery({
     ...options,
@@ -56,9 +57,7 @@ export function useCheckpointRestore(address: SectionAddress) {
     restoreCheckpoint,
     (run, variables: { checkpointId: string; expectedRevision?: number }) =>
       run({ input: { ...address, ...variables } }),
-    {
-      fallback: "Could not restore this version.",
-      invalidate: [listKey(address)],
-    }
+    "Could not restore this version.",
+    { invalidate: [listKey(address)] }
   );
 }

@@ -1,4 +1,3 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   archiveEntry,
   createEntry,
@@ -13,19 +12,26 @@ import {
 import type { EntryKind } from "../lib/entry-kinds.ts";
 
 import {
-  patchMetadata,
+  metadataWrite,
   rpcKey,
   rpcQuery,
+  suspenseHook,
+  liveDocument,
+  useCreateAndOpen,
   useRpcMutation,
 } from "../lib/rpc-query.ts";
 import { DEFAULT_ENTRY_SORT, type EntrySort } from "../lib/entry-sort.ts";
 
-// Matches every list of one campaign: by kind, archived, or as a player.
-const entriesKey = (campaignId: string) =>
-  rpcKey(listEntries, { input: { campaignId } });
-
-// Every cached search. A rename, a hidden flag or an archive changes what a search finds.
-const searchesKey = () => rpcKey(search);
+function entryWrite(campaignId: string, entryId?: string) {
+  // Renames, visibility and archive changes also affect search across campaigns.
+  const invalidate = [
+    rpcKey(listEntries, { input: { campaignId } }),
+    rpcKey(search),
+  ];
+  return entryId
+    ? metadataWrite(entryQueryOptions(entryId), ...invalidate)
+    : { invalidate };
+}
 
 type ListOptions = {
   kind?: EntryKind;
@@ -66,13 +72,11 @@ export function entriesQueryOptions(
         "lastSessionNumber",
       ],
     },
-    { fallback: "Could not load the entries." }
+    "Could not load the entries."
   );
 }
 
-export function useEntriesList(campaignId: string, options: ListOptions = {}) {
-  return useSuspenseQuery(entriesQueryOptions(campaignId, options));
-}
+export const useEntriesList = suspenseHook(entriesQueryOptions);
 
 export type EntrySection = "description" | "secret_notes";
 
@@ -91,28 +95,24 @@ const ENTRY_FIELDS = [
 export function entryQueryOptions(entryId: string) {
   return rpcQuery(getEntry)(
     { getBy: { id: entryId }, fields: [...ENTRY_FIELDS] },
-    {
-      fallback: "Entry not found.",
-      // The editors own the documents after load. A refetch must not replace them.
-      staleTime: Infinity,
-    }
+    "Entry not found.",
+    liveDocument
   );
 }
 
-export function useEntry(entryId: string) {
-  return useSuspenseQuery(entryQueryOptions(entryId));
-}
+export const useEntry = suspenseHook(entryQueryOptions);
 
 const FIELDS_AFTER_WRITE = ["name", "hidden", "shown", "archivedAt"] as const;
 
-// No list refetch after a create: the list route reloads on every visit, and a refetch would
-// flash the new entry in the list before its page opens.
 export function useEntryCreate(campaignId: string) {
-  return useRpcMutation(
+  return useCreateAndOpen(
     createEntry,
-    (run, { kind, name }: { kind: EntryKind; name: string }) =>
-      run({ input: { campaignId, kind, name }, fields: ["id"] }),
-    { fallback: "Could not create the entry." }
+    ({ kind, name }: { kind: EntryKind; name: string }) => ({
+      campaignId,
+      kind,
+      name,
+    }),
+    "Could not create the entry."
   );
 }
 
@@ -121,11 +121,8 @@ export function useEntryRename(campaignId: string, entryId: string) {
     renameEntry,
     (run, name: string) =>
       run({ identity: entryId, input: { name }, fields: ["name"] }),
-    {
-      fallback: "Could not rename the entry.",
-      onSuccess: patchMetadata(entryQueryOptions(entryId)),
-      invalidate: [entriesKey(campaignId), searchesKey()],
-    }
+    "Could not rename the entry.",
+    entryWrite(campaignId, entryId)
   );
 }
 
@@ -139,11 +136,8 @@ export function useEntryHidden(campaignId: string, entryId: string) {
         input: { hidden },
         fields: [...FIELDS_AFTER_WRITE],
       }),
-    {
-      fallback: "Could not update the entry.",
-      onSuccess: patchMetadata(entryQueryOptions(entryId)),
-      invalidate: [entriesKey(campaignId), searchesKey()],
-    }
+    "Could not update the entry.",
+    entryWrite(campaignId, entryId)
   );
 }
 
@@ -151,29 +145,16 @@ export function useEntryHidden(campaignId: string, entryId: string) {
  * Archives or restores an entry. Every list refetches. Pass the ID of the open entry to update
  * its page too.
  */
-function useEntryArchiveChange(
-  action: typeof archiveEntry | typeof restoreEntry,
+export function useEntryArchiveChange(
   campaignId: string,
+  archived: boolean,
   openEntryId?: string
 ) {
   return useRpcMutation(
-    action,
+    archived ? restoreEntry : archiveEntry,
     (run, id: string) =>
       run({ identity: id, fields: ["id", "archivedAt", "shown"] }),
-    {
-      fallback: "Could not update the entry.",
-      onSuccess: openEntryId
-        ? patchMetadata(entryQueryOptions(openEntryId))
-        : undefined,
-      invalidate: [entriesKey(campaignId), searchesKey()],
-    }
+    "Could not update the entry.",
+    entryWrite(campaignId, openEntryId)
   );
-}
-
-export function useEntryArchive(campaignId: string, openEntryId?: string) {
-  return useEntryArchiveChange(archiveEntry, campaignId, openEntryId);
-}
-
-export function useEntryRestore(campaignId: string, openEntryId?: string) {
-  return useEntryArchiveChange(restoreEntry, campaignId, openEntryId);
 }

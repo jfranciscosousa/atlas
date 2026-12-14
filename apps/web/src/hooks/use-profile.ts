@@ -1,31 +1,30 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
-import { getProfile, updateProfile } from "@atlas/api-client";
+import {
+  getProfile,
+  updateProfile,
+  type UpdateProfileInput,
+} from "@atlas/api-client";
 
-import { rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
+import { rpcQuery, suspenseHook, useRpcMutation } from "../lib/rpc-query.ts";
 
 const fields = ["id", "email", "displayName", "avatar"] as const;
 
 export function profileQueryOptions(userId: string) {
   return rpcQuery(getProfile)(
     { fields: [...fields] },
-    {
-      fallback: "Could not load your profile.",
-      scope: userId,
-      staleTime: 30_000,
-    }
+    "Could not load your profile.",
+    { scope: userId, staleTime: 30_000 }
   );
 }
 
-export function useProfile(userId: string) {
-  return useSuspenseQuery(profileQueryOptions(userId));
-}
+export const useProfile = suspenseHook(profileQueryOptions);
 
 export function useProfileUpdate(userId: string) {
   return useRpcMutation(
     updateProfile,
-    (run, input) => run({ identity: userId, input, fields: [...fields] }),
+    (run, input: UpdateProfileInput) =>
+      run({ identity: userId, input, fields: [...fields] }),
+    "Could not save your profile.",
     {
-      fallback: "Could not save your profile.",
       onSuccess: (profile, queryClient) =>
         queryClient.setQueryData(profileQueryOptions(userId).queryKey, profile),
     }

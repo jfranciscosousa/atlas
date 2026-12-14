@@ -1,4 +1,3 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   archiveSkill,
   createSkill,
@@ -9,9 +8,12 @@ import {
 } from "@atlas/api-client";
 
 import {
-  patchMetadata,
+  metadataWrite,
   rpcKey,
   rpcQuery,
+  suspenseHook,
+  liveDocument,
+  useCreateAndOpen,
   useRpcMutation,
 } from "../lib/rpc-query.ts";
 
@@ -25,48 +27,28 @@ export function skillsQueryOptions(userId: string, archived = false) {
       input: { archived },
       fields: ["id", "name", "description"],
     },
-    { fallback: "Could not load the skills.", scope: userId }
+    "Could not load the skills.",
+    { scope: userId }
   );
 }
 
-export function useSkillsList(userId: string, archived: boolean) {
-  return useSuspenseQuery(skillsQueryOptions(userId, archived));
-}
+export const useSkillsList = suspenseHook(skillsQueryOptions);
 
 /** Archives or restores a skill from the list. Both views refetch. */
-function useSkillArchiveChange(
-  action: typeof archiveSkill | typeof restoreSkill,
-  userId: string
-) {
+export function useSkillArchiveChange(userId: string, archived: boolean) {
   return useRpcMutation(
-    action,
+    archived ? restoreSkill : archiveSkill,
     (run, id: string) => run({ identity: id, fields: ["id"] }),
-    {
-      fallback: "Could not update the skill.",
-      invalidate: [skillsKey(userId)],
-    }
+    "Could not update the skill.",
+    { invalidate: [skillsKey(userId)] }
   );
 }
 
-export function useSkillArchive(userId: string) {
-  return useSkillArchiveChange(archiveSkill, userId);
-}
-
-export function useSkillRestore(userId: string) {
-  return useSkillArchiveChange(restoreSkill, userId);
-}
-
-// No list refetch here: the list route reloads on every visit, and a refetch would flash the
-// new skill in the list before its page opens.
 export function useSkillCreate() {
-  return useRpcMutation(
+  return useCreateAndOpen(
     createSkill,
-    (run, _: void) =>
-      run({
-        input: { name: "Untitled skill", description: "" },
-        fields: ["id"],
-      }),
-    { fallback: "Could not create the skill." }
+    () => ({ name: "Untitled skill", description: "" }),
+    "Could not create the skill."
   );
 }
 
@@ -76,17 +58,12 @@ export function skillQueryOptions(skillId: string) {
       getBy: { id: skillId },
       fields: ["id", "name", "description", "bodyJson"],
     },
-    {
-      fallback: "Skill not found.",
-      // The editor owns the document after load. A refetch must not replace it.
-      staleTime: Infinity,
-    }
+    "Skill not found.",
+    liveDocument
   );
 }
 
-export function useSkill(skillId: string) {
-  return useSuspenseQuery(skillQueryOptions(skillId));
-}
+export const useSkill = suspenseHook(skillQueryOptions);
 
 /** Saves the name and the description. The open skill keeps its body. */
 export function useSkillUpdate(userId: string, skillId: string) {
@@ -94,10 +71,7 @@ export function useSkillUpdate(userId: string, skillId: string) {
     updateSkill,
     (run, input: { name: string; description: string }) =>
       run({ identity: skillId, input, fields: ["name", "description"] }),
-    {
-      fallback: "Could not save the skill.",
-      onSuccess: patchMetadata(skillQueryOptions(skillId)),
-      invalidate: [skillsKey(userId)],
-    }
+    "Could not save the skill.",
+    metadataWrite(skillQueryOptions(skillId), skillsKey(userId))
   );
 }
