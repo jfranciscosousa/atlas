@@ -8,20 +8,23 @@ import {
   updateSkill,
 } from "@atlas/api-client";
 
-import { rpcKey, rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
+import {
+  patchMetadata,
+  rpcKey,
+  rpcQuery,
+  useRpcMutation,
+} from "../lib/rpc-query.ts";
 
 // Skills belong to an account, so the user scopes every list. It matches the active and the
 // archived list.
 const skillsKey = (userId: string) => rpcKey(listSkills, undefined, userId);
 
 export function skillsQueryOptions(userId: string, archived = false) {
-  return rpcQuery(
-    listSkills,
-    run =>
-      run({
-        input: { archived },
-        fields: ["id", "name", "description"],
-      }),
+  return rpcQuery(listSkills)(
+    {
+      input: { archived },
+      fields: ["id", "name", "description"],
+    },
     { fallback: "Could not load the skills.", scope: userId }
   );
 }
@@ -31,9 +34,12 @@ export function useSkillsList(userId: string, archived: boolean) {
 }
 
 /** Archives or restores a skill from the list. Both views refetch. */
-export function useSkillArchive(userId: string) {
+function useSkillArchiveChange(
+  action: typeof archiveSkill | typeof restoreSkill,
+  userId: string
+) {
   return useRpcMutation(
-    archiveSkill,
+    action,
     (run, id: string) => run({ identity: id, fields: ["id"] }),
     {
       fallback: "Could not update the skill.",
@@ -42,15 +48,12 @@ export function useSkillArchive(userId: string) {
   );
 }
 
+export function useSkillArchive(userId: string) {
+  return useSkillArchiveChange(archiveSkill, userId);
+}
+
 export function useSkillRestore(userId: string) {
-  return useRpcMutation(
-    restoreSkill,
-    (run, id: string) => run({ identity: id, fields: ["id"] }),
-    {
-      fallback: "Could not update the skill.",
-      invalidate: [skillsKey(userId)],
-    }
-  );
+  return useSkillArchiveChange(restoreSkill, userId);
 }
 
 // No list refetch here: the list route reloads on every visit, and a refetch would flash the
@@ -68,13 +71,11 @@ export function useSkillCreate() {
 }
 
 export function skillQueryOptions(skillId: string) {
-  return rpcQuery(
-    getSkill,
-    run =>
-      run({
-        getBy: { id: skillId },
-        fields: ["id", "name", "description", "bodyJson"],
-      }),
+  return rpcQuery(getSkill)(
+    {
+      getBy: { id: skillId },
+      fields: ["id", "name", "description", "bodyJson"],
+    },
     {
       fallback: "Skill not found.",
       // The editor owns the document after load. A refetch must not replace it.
@@ -95,12 +96,7 @@ export function useSkillUpdate(userId: string, skillId: string) {
       run({ identity: skillId, input, fields: ["name", "description"] }),
     {
       fallback: "Could not save the skill.",
-      // Refetching the skill would hand the open editor an older body revision.
-      onSuccess: (shared, queryClient) =>
-        queryClient.setQueryData(
-          skillQueryOptions(skillId).queryKey,
-          skill => skill && { ...skill, ...shared }
-        ),
+      onSuccess: patchMetadata(skillQueryOptions(skillId)),
       invalidate: [skillsKey(userId)],
     }
   );

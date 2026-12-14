@@ -7,7 +7,12 @@ import {
   updateSessionDetails,
 } from "@atlas/api-client";
 
-import { rpcKey, rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
+import {
+  patchMetadata,
+  rpcKey,
+  rpcQuery,
+  useRpcMutation,
+} from "../lib/rpc-query.ts";
 
 export type SessionSection = "log" | "prep";
 
@@ -15,13 +20,11 @@ const sessionsKey = (campaignId: string) =>
   rpcKey(listSessions, { input: { campaignId } });
 
 export function sessionsQueryOptions(campaignId: string) {
-  return rpcQuery(
-    listSessions,
-    run =>
-      run({
-        input: { campaignId },
-        fields: ["id", "number", "title", "playedOn", "status"],
-      }),
+  return rpcQuery(listSessions)(
+    {
+      input: { campaignId },
+      fields: ["id", "number", "title", "playedOn", "status"],
+    },
     { fallback: "Could not load the sessions." }
   );
 }
@@ -42,22 +45,20 @@ export function useSessionCreate(campaignId: string) {
 
 // A player's request for the prep fields comes back empty. Only the GM's page reads them.
 export function sessionQueryOptions(sessionId: string) {
-  return rpcQuery(
-    getSession,
-    run =>
-      run({
-        getBy: { id: sessionId },
-        fields: [
-          "id",
-          "campaignId",
-          "number",
-          "title",
-          "playedOn",
-          "status",
-          "logJson",
-          "prepJson",
-        ],
-      }),
+  return rpcQuery(getSession)(
+    {
+      getBy: { id: sessionId },
+      fields: [
+        "id",
+        "campaignId",
+        "number",
+        "title",
+        "playedOn",
+        "status",
+        "logJson",
+        "prepJson",
+      ],
+    },
     {
       fallback: "Session not found.",
       // The editors own the documents after load. A refetch must not replace them.
@@ -88,12 +89,7 @@ export function useSessionDetails(campaignId: string, sessionId: string) {
       }),
     {
       fallback: "Could not update the session.",
-      // Refetching the session would hand the open editors an older revision.
-      onSuccess: (details, queryClient) =>
-        queryClient.setQueryData(
-          sessionQueryOptions(sessionId).queryKey,
-          session => session && { ...session, ...details }
-        ),
+      onSuccess: patchMetadata(sessionQueryOptions(sessionId)),
       invalidate: [sessionsKey(campaignId)],
     }
   );

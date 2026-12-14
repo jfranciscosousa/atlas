@@ -6,9 +6,8 @@ import { rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
 const fields = ["id", "isMine", "authorName", "bodyJson"] as const;
 
 export function playerLogsQueryOptions(sessionId: string) {
-  return rpcQuery(
-    listPlayerLogs,
-    run => run({ input: { sessionId }, fields: [...fields] }),
+  return rpcQuery(listPlayerLogs)(
+    { input: { sessionId }, fields: [...fields] },
     {
       fallback: "Could not load the player logs.",
       // The editors own the documents after load. A refetch must not replace them.

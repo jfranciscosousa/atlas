@@ -16,9 +16,8 @@ export const campaignsKey = (userId: string) =>
   rpcKey(listCampaigns, undefined, userId);
 
 export function campaignsQueryOptions(userId: string) {
-  return rpcQuery(
-    listCampaigns,
-    run => run({ fields: ["id", "name", "isGm"] }),
+  return rpcQuery(listCampaigns)(
+    { fields: ["id", "name", "isGm"] },
     {
       fallback: "Could not load your campaigns.",
       scope: userId,
@@ -43,21 +42,19 @@ export function useCampaignCreate(userId: string) {
 }
 
 export function campaignQueryOptions(campaignId: string) {
-  return rpcQuery(
-    getCampaign,
-    run =>
-      run({
-        getBy: { id: campaignId },
-        fields: [
-          "id",
-          "name",
-          "isGm",
-          "gmName",
-          "descriptionJson",
+  return rpcQuery(getCampaign)(
+    {
+      getBy: { id: campaignId },
+      fields: [
+        "id",
+        "name",
+        "isGm",
+        "gmName",
+        "descriptionJson",
 
-          "progressRewardsJson",
-        ],
-      }),
+        "progressRewardsJson",
+      ],
+    },
     {
       fallback: "Campaign not found.",
       // The editors own the document after load. A refetch must not replace it.

@@ -13,13 +13,11 @@ const invitationKey = (campaignId: string) =>
   rpcKey(getActiveInvitation, { input: { campaignId } });
 
 export function invitationByTokenQueryOptions(token: string) {
-  return rpcQuery(
-    getInvitationByToken,
-    run =>
-      run({
-        input: { token },
-        fields: ["campaignId", "campaignName", "gmName"],
-      }),
+  return rpcQuery(getInvitationByToken)(
+    {
+      input: { token },
+      fields: ["campaignId", "campaignName", "gmName"],
+    },
     { fallback: "Could not check the invitation." }
   );
 }
@@ -36,9 +34,8 @@ export function useJoinCampaign(userId: string) {
 }
 
 export function activeInvitationQueryOptions(campaignId: string) {
-  return rpcQuery(
-    getActiveInvitation,
-    run => run({ input: { campaignId }, fields: ["id", "token"] }),
+  return rpcQuery(getActiveInvitation)(
+    { input: { campaignId }, fields: ["id", "token"] },
     { fallback: "Could not load the invite link." }
   );
 }

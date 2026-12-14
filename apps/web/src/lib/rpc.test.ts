@@ -1,10 +1,6 @@
 import { test, vi } from "vitest";
 import assert from "node:assert/strict";
-import {
-  createCampaign,
-  listCampaigns,
-  validateCreateCampaign,
-} from "@atlas/api-client";
+import { createCampaign, listCampaigns } from "@atlas/api-client";
 
 import { rpcOptions } from "./rpc.ts";
 
@@ -19,16 +15,15 @@ test("generated campaign actions send same-origin cookies, CSRF, and typed RPC p
 
   await listCampaigns({ ...config, fields: ["id", "name"] });
   await createCampaign({ ...config, input: { name: "Ember" }, fields: ["id"] });
-  await validateCreateCampaign({ ...config, input: { name: "" } });
 
   const payloads = [
     { action: "list_campaigns", fields: ["id", "name"] },
     { action: "create_campaign", input: { name: "Ember" }, fields: ["id"] },
-    { action: "create_campaign", input: { name: "" } },
   ];
 
+  assert.equal(request.mock.calls.length, payloads.length);
   request.mock.calls.forEach(([url, options], index) => {
-    assert.equal(url, index === 2 ? "/rpc/validate" : "/rpc/run");
+    assert.equal(url, "/rpc/run");
     assert.equal(options?.method, "POST");
     assert.equal(options?.credentials, "same-origin");
     assert.equal(options?.cache, "no-store");

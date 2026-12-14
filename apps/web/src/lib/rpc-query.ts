@@ -2,6 +2,7 @@ import {
   queryOptions,
   useMutation,
   useQueryClient,
+  type DataTag,
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
@@ -32,7 +33,7 @@ function actionId(action: Action) {
  */
 export function rpcKey<A extends Action>(
   action: A,
-  config?: DeepPartial<Parameters<A>[0]>,
+  config?: Parameters<A>[0] | DeepPartial<Parameters<A>[0]>,
   scope?: unknown
 ): QueryKey {
   const key = [actionId(action), config ?? {}];
@@ -50,16 +51,6 @@ function unwrap<T>(result: Result<T>, fallback: string) {
   return result.data;
 }
 
-// Runs `call` with a spy to read the config it passes. `call` must pass its config to `run` once.
-function configOf<A extends Action>(call: (run: A) => unknown) {
-  let config: unknown;
-  call(((c: unknown) => {
-    config = c;
-    return new Promise(() => {});
-  }) as A);
-  return config as DeepPartial<Parameters<A>[0]>;
-}
-
 // Adds the CSRF header and the abort signal. The cast keeps the action's own generics.
 function withTransport<A extends Action>(
   action: A,
@@ -75,26 +66,50 @@ function withTransport<A extends Action>(
     })) as A;
 }
 
-/**
- * `call` receives `run`, the action with its own types. The key comes from the action and the
- * config that `call` passes to `run`. The data type comes from `run`'s `fields`.
- */
-export function rpcQuery<A extends Action, T>(
-  action: A,
-  call: (run: A) => Promise<Result<T>>,
-  {
-    fallback,
-    scope,
-    ...options
-  }: { fallback: string; scope?: unknown; staleTime?: number; retry?: boolean }
+// Currying preserves the generated action's generic result for the selected fields.
+export function rpcQuery<C extends object, T>(
+  action: (config: C) => Promise<Result<T>>
 ) {
-  return queryOptions({
-    queryKey: rpcKey(action, configOf(call), scope),
-    queryFn: async ({ signal, meta }) =>
-      unwrap(await call(withTransport(action, meta, signal)), fallback),
-    retry: false,
-    ...options,
-  });
+  return (
+    config: C,
+    {
+      fallback,
+      scope,
+      ...options
+    }: {
+      fallback: string;
+      scope?: unknown;
+      staleTime?: number;
+      retry?: boolean;
+    }
+  ) =>
+    queryOptions({
+      queryKey: rpcKey(action, config, scope),
+      queryFn: async ({ signal, meta }) =>
+        unwrap(await withTransport(action, meta, signal)(config), fallback),
+      retry: false,
+      ...options,
+    });
+}
+
+// Live editors own section JSON. A metadata write must not replace it or seed a partial record.
+export function patchMetadata<T extends { id: string }>({
+  queryKey,
+}: {
+  queryKey: DataTag<QueryKey, T, Error>;
+}) {
+  return (data: Partial<T>, client: QueryClient) => {
+    const metadata = Object.fromEntries(
+      Object.entries(data).filter(
+        ([key]) => key !== "id" && !key.endsWith("Json")
+      )
+    );
+    client.setQueryData(queryKey, current =>
+      current && (!data.id || current.id === data.id)
+        ? { ...current, ...metadata }
+        : current
+    );
+  };
 }
 
 /** `invalidate` lists keys from `rpcKey` to refetch after success. */
@@ -108,7 +123,7 @@ export function useRpcMutation<A extends Action, T, V = InputOf<A>>(
   }: {
     fallback: string;
     invalidate?: QueryKey[];
-    onSuccess?: (data: T, queryClient: QueryClient) => unknown;
+    onSuccess?: (data: NoInfer<T>, queryClient: QueryClient) => unknown;
   }
 ) {
   const queryClient = useQueryClient();

@@ -10,10 +10,13 @@ import { rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
 const fields = ["id", "clientName", "insertedAt", "lastUsedAt"] as const;
 
 export function mcpConnectionsQueryOptions(userId: string) {
-  return rpcQuery(listMcpConnections, run => run({ fields: [...fields] }), {
-    fallback: "Could not load your MCP connections.",
-    scope: userId,
-  });
+  return rpcQuery(listMcpConnections)(
+    { fields: [...fields] },
+    {
+      fallback: "Could not load your MCP connections.",
+      scope: userId,
+    }
+  );
 }
 
 export function useMcpConnections(userId: string) {
@@ -32,9 +35,8 @@ export function useMcpConnectionRevoke(userId: string) {
 }
 
 export function mcpClientQueryOptions(clientId: string) {
-  return rpcQuery(
-    getMcpClient,
-    run => run({ getBy: { id: clientId }, fields: ["name"] }),
+  return rpcQuery(getMcpClient)(
+    { getBy: { id: clientId }, fields: ["name"] },
     { fallback: "This app is not known to Atlas." }
   );
 }

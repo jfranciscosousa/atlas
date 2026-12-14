@@ -10,7 +10,12 @@ import {
   setNoteVisibility,
 } from "@atlas/api-client";
 
-import { rpcKey, rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
+import {
+  patchMetadata,
+  rpcKey,
+  rpcQuery,
+  useRpcMutation,
+} from "../lib/rpc-query.ts";
 
 // Matches every list of one campaign: active, archived, with session notes, and of one session.
 const notesKey = (campaignId: string) =>
@@ -34,13 +39,11 @@ export function notesQueryOptions(
   archived = false,
   includeSessionNotes = false
 ) {
-  return rpcQuery(
-    listNotes,
-    run =>
-      run({
-        input: { campaignId, archived, includeSessionNotes },
-        fields: [...LIST_FIELDS],
-      }),
+  return rpcQuery(listNotes)(
+    {
+      input: { campaignId, archived, includeSessionNotes },
+      fields: [...LIST_FIELDS],
+    },
     { fallback: "Could not load the notes." }
   );
 }
@@ -60,13 +63,11 @@ export function sessionNotesQueryOptions(
   campaignId: string,
   sessionId: string
 ) {
-  return rpcQuery(
-    listNotes,
-    run =>
-      run({
-        input: { campaignId, sessionId },
-        fields: [...LIST_FIELDS],
-      }),
+  return rpcQuery(listNotes)(
+    {
+      input: { campaignId, sessionId },
+      fields: [...LIST_FIELDS],
+    },
     { fallback: "Could not load the session notes." }
   );
 }
@@ -76,9 +77,12 @@ export function useSessionNotes(campaignId: string, sessionId: string) {
 }
 
 /** Archives or restores a note from the list. Both views refetch. */
-export function useNoteArchive(campaignId: string) {
+function useNoteArchiveChange(
+  action: typeof archiveNote | typeof restoreNote,
+  campaignId: string
+) {
   return useRpcMutation(
-    archiveNote,
+    action,
     (run, id: string) => run({ identity: id, fields: ["id"] }),
     {
       fallback: "Could not update the note.",
@@ -87,15 +91,12 @@ export function useNoteArchive(campaignId: string) {
   );
 }
 
+export function useNoteArchive(campaignId: string) {
+  return useNoteArchiveChange(archiveNote, campaignId);
+}
+
 export function useNoteRestore(campaignId: string) {
-  return useRpcMutation(
-    restoreNote,
-    (run, id: string) => run({ identity: id, fields: ["id"] }),
-    {
-      fallback: "Could not update the note.",
-      invalidate: [notesKey(campaignId)],
-    }
-  );
+  return useNoteArchiveChange(restoreNote, campaignId);
 }
 
 export type NoteVisibility = "only_me" | "me_and_gm" | "character" | "everyone";
@@ -119,12 +120,8 @@ export function useNoteVisibility(campaignId: string) {
       }),
     {
       fallback: "Could not update the note.",
-      // Set the open note directly: a refetch would hand its editor an older body revision.
-      onSuccess: ({ id, ...shared }, queryClient) =>
-        queryClient.setQueryData(
-          noteQueryOptions(id).queryKey,
-          note => note && { ...note, ...shared }
-        ),
+      onSuccess: (data, client) =>
+        patchMetadata(noteQueryOptions(data.id))(data, client),
       invalidate: [notesKey(campaignId)],
     }
   );
@@ -156,25 +153,23 @@ export function useNoteCreate(
 }
 
 export function noteQueryOptions(noteId: string) {
-  return rpcQuery(
-    getNote,
-    run =>
-      run({
-        getBy: { id: noteId },
-        fields: [
-          "id",
-          "campaignId",
-          "title",
-          "bodyJson",
-          "visibility",
-          "characterId",
-          "characterName",
-          "sessionId",
-          "sessionNumber",
-          "isOwner",
-          "ownerName",
-        ],
-      }),
+  return rpcQuery(getNote)(
+    {
+      getBy: { id: noteId },
+      fields: [
+        "id",
+        "campaignId",
+        "title",
+        "bodyJson",
+        "visibility",
+        "characterId",
+        "characterName",
+        "sessionId",
+        "sessionNumber",
+        "isOwner",
+        "ownerName",
+      ],
+    },
     {
       fallback: "Note not found.",
       // The editor owns the document after load. A refetch must not replace it.
@@ -194,12 +189,7 @@ export function useNoteRename(campaignId: string, noteId: string) {
       run({ identity: noteId, input: { title }, fields: ["title"] }),
     {
       fallback: "Could not rename the note.",
-      // Refetching the note would hand the open editor an older body revision.
-      onSuccess: ({ title }, queryClient) =>
-        queryClient.setQueryData(
-          noteQueryOptions(noteId).queryKey,
-          note => note && { ...note, title }
-        ),
+      onSuccess: patchMetadata(noteQueryOptions(noteId)),
       invalidate: [notesKey(campaignId)],
     }
   );
@@ -217,17 +207,7 @@ export function useNoteSession(campaignId: string, noteId: string) {
       }),
     {
       fallback: "Could not move the note.",
-      // Set the open note directly: a refetch would hand its editor an older body revision.
-      onSuccess: (session, queryClient) =>
-        queryClient.setQueryData(
-          noteQueryOptions(noteId).queryKey,
-          note =>
-            note && {
-              ...note,
-              sessionId: session.sessionId,
-              sessionNumber: session.sessionNumber,
-            }
-        ),
+      onSuccess: patchMetadata(noteQueryOptions(noteId)),
       invalidate: [notesKey(campaignId)],
     }
   );

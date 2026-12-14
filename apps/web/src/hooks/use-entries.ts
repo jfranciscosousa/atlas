@@ -1,4 +1,4 @@
-import { useSuspenseQuery, type QueryClient } from "@tanstack/react-query";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   archiveEntry,
   createEntry,
@@ -12,7 +12,12 @@ import {
 
 import type { EntryKind } from "../lib/entry-kinds.ts";
 
-import { rpcKey, rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
+import {
+  patchMetadata,
+  rpcKey,
+  rpcQuery,
+  useRpcMutation,
+} from "../lib/rpc-query.ts";
 import { DEFAULT_ENTRY_SORT, type EntrySort } from "../lib/entry-sort.ts";
 
 // Matches every list of one campaign: by kind, archived, or as a player.
@@ -39,30 +44,28 @@ export function entriesQueryOptions(
     asPlayer = false,
     sort = DEFAULT_ENTRY_SORT,
   } = options;
-  return rpcQuery(
-    listEntries,
-    run =>
-      run({
-        input: {
-          campaignId,
-          archived,
-          // The GM lists what a player reads, for Preview as player.
-          ...(asPlayer && { asPlayer }),
-          ...(kind && { kind }),
-          // The default leaves no trace, so other lists keep one cache entry.
-          ...(sort !== DEFAULT_ENTRY_SORT && { sort }),
-        },
-        fields: [
-          "id",
-          "kind",
-          "name",
-          "hidden",
-          "shown",
-          "insertedAt",
-          "editedAt",
-          "lastSessionNumber",
-        ],
-      }),
+  return rpcQuery(listEntries)(
+    {
+      input: {
+        campaignId,
+        archived,
+        // The GM lists what a player reads, for Preview as player.
+        ...(asPlayer && { asPlayer }),
+        ...(kind && { kind }),
+        // The default leaves no trace, so other lists keep one cache entry.
+        ...(sort !== DEFAULT_ENTRY_SORT && { sort }),
+      },
+      fields: [
+        "id",
+        "kind",
+        "name",
+        "hidden",
+        "shown",
+        "insertedAt",
+        "editedAt",
+        "lastSessionNumber",
+      ],
+    },
     { fallback: "Could not load the entries." }
   );
 }
@@ -86,9 +89,8 @@ const ENTRY_FIELDS = [
 ] as const;
 
 export function entryQueryOptions(entryId: string) {
-  return rpcQuery(
-    getEntry,
-    run => run({ getBy: { id: entryId }, fields: [...ENTRY_FIELDS] }),
+  return rpcQuery(getEntry)(
+    { getBy: { id: entryId }, fields: [...ENTRY_FIELDS] },
     {
       fallback: "Entry not found.",
       // The editors own the documents after load. A refetch must not replace them.
@@ -99,14 +101,6 @@ export function entryQueryOptions(entryId: string) {
 
 export function useEntry(entryId: string) {
   return useSuspenseQuery(entryQueryOptions(entryId));
-}
-
-// Writes update the open entry directly. A refetch would hand an open editor an older revision.
-function patchEntry(entryId: string) {
-  return <T extends object>(data: T, queryClient: QueryClient) =>
-    queryClient.setQueryData(entryQueryOptions(entryId).queryKey, entry =>
-      entry ? ({ ...entry, ...data } as typeof entry) : entry
-    );
 }
 
 const FIELDS_AFTER_WRITE = ["name", "hidden", "shown", "archivedAt"] as const;
@@ -129,7 +123,7 @@ export function useEntryRename(campaignId: string, entryId: string) {
       run({ identity: entryId, input: { name }, fields: ["name"] }),
     {
       fallback: "Could not rename the entry.",
-      onSuccess: patchEntry(entryId),
+      onSuccess: patchMetadata(entryQueryOptions(entryId)),
       invalidate: [entriesKey(campaignId), searchesKey()],
     }
   );
@@ -147,7 +141,7 @@ export function useEntryHidden(campaignId: string, entryId: string) {
       }),
     {
       fallback: "Could not update the entry.",
-      onSuccess: patchEntry(entryId),
+      onSuccess: patchMetadata(entryQueryOptions(entryId)),
       invalidate: [entriesKey(campaignId), searchesKey()],
     }
   );
@@ -157,30 +151,29 @@ export function useEntryHidden(campaignId: string, entryId: string) {
  * Archives or restores an entry. Every list refetches. Pass the ID of the open entry to update
  * its page too.
  */
-export function useEntryArchive(campaignId: string, openEntryId?: string) {
+function useEntryArchiveChange(
+  action: typeof archiveEntry | typeof restoreEntry,
+  campaignId: string,
+  openEntryId?: string
+) {
   return useRpcMutation(
-    archiveEntry,
+    action,
     (run, id: string) =>
       run({ identity: id, fields: ["id", "archivedAt", "shown"] }),
     {
       fallback: "Could not update the entry.",
-      onSuccess: (data, queryClient) =>
-        openEntryId && patchEntry(openEntryId)(data, queryClient),
+      onSuccess: openEntryId
+        ? patchMetadata(entryQueryOptions(openEntryId))
+        : undefined,
       invalidate: [entriesKey(campaignId), searchesKey()],
     }
   );
 }
 
+export function useEntryArchive(campaignId: string, openEntryId?: string) {
+  return useEntryArchiveChange(archiveEntry, campaignId, openEntryId);
+}
+
 export function useEntryRestore(campaignId: string, openEntryId?: string) {
-  return useRpcMutation(
-    restoreEntry,
-    (run, id: string) =>
-      run({ identity: id, fields: ["id", "archivedAt", "shown"] }),
-    {
-      fallback: "Could not update the entry.",
-      onSuccess: (data, queryClient) =>
-        openEntryId && patchEntry(openEntryId)(data, queryClient),
-      invalidate: [entriesKey(campaignId), searchesKey()],
-    }
-  );
+  return useEntryArchiveChange(restoreEntry, campaignId, openEntryId);
 }

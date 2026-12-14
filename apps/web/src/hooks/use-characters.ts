@@ -10,19 +10,22 @@ import {
 } from "@atlas/api-client";
 
 import { campaignsKey } from "./use-campaigns.ts";
-import { rpcKey, rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
+import {
+  patchMetadata,
+  rpcKey,
+  rpcQuery,
+  useRpcMutation,
+} from "../lib/rpc-query.ts";
 
 const charactersKey = (campaignId: string) =>
   rpcKey(listCharacters, { input: { campaignId } });
 
 export function charactersQueryOptions(campaignId: string) {
-  return rpcQuery(
-    listCharacters,
-    run =>
-      run({
-        input: { campaignId },
-        fields: ["id", "name", "status", "playerName", "isMine", "claimed"],
-      }),
+  return rpcQuery(listCharacters)(
+    {
+      input: { campaignId },
+      fields: ["id", "name", "status", "playerName", "isMine", "claimed"],
+    },
     { fallback: "Could not load the characters." }
   );
 }
@@ -67,24 +70,22 @@ export type CharacterSection = "description" | "secret_notes";
 
 // A player's request for the secret notes comes back empty. Only the GM's page reads them.
 export function characterQueryOptions(characterId: string) {
-  return rpcQuery(
-    getCharacter,
-    run =>
-      run({
-        getBy: { id: characterId },
-        fields: [
-          "id",
-          "campaignId",
-          "name",
-          "status",
-          "playerName",
-          "isMine",
-          "claimed",
-          "claimPath",
-          "descriptionJson",
-          "secretNotesJson",
-        ],
-      }),
+  return rpcQuery(getCharacter)(
+    {
+      getBy: { id: characterId },
+      fields: [
+        "id",
+        "campaignId",
+        "name",
+        "status",
+        "playerName",
+        "isMine",
+        "claimed",
+        "claimPath",
+        "descriptionJson",
+        "secretNotesJson",
+      ],
+    },
     {
       fallback: "Character not found.",
       // The editor owns the document after load. A refetch must not replace it.
@@ -104,11 +105,7 @@ export function useCharacterSetStatus(campaignId: string, characterId: string) {
       run({ identity: characterId, input: { status }, fields: ["status"] }),
     {
       fallback: "Could not change the status.",
-      onSuccess: (updated, queryClient) =>
-        queryClient.setQueryData(
-          characterQueryOptions(characterId).queryKey,
-          character => character && { ...character, ...updated }
-        ),
+      onSuccess: patchMetadata(characterQueryOptions(characterId)),
       invalidate: [charactersKey(campaignId)],
     }
   );
@@ -121,12 +118,7 @@ export function useCharacterRename(campaignId: string, characterId: string) {
       run({ identity: characterId, input: { name }, fields: ["name"] }),
     {
       fallback: "Could not rename the character.",
-      // Refetching the character would hand the open editor an older revision.
-      onSuccess: (renamed, queryClient) =>
-        queryClient.setQueryData(
-          characterQueryOptions(characterId).queryKey,
-          character => character && { ...character, ...renamed }
-        ),
+      onSuccess: patchMetadata(characterQueryOptions(characterId)),
       invalidate: [charactersKey(campaignId)],
     }
   );

@@ -15,8 +15,9 @@
     "web:format:check": "pnpm --filter @atlas/web run format:check",
     "preinstall": "node scripts/check-package-manager.cjs",
     "prepare": "husky",
-    "test:tooling": "node --test scripts/check-package-manager.test.cjs",
+    "test:tooling": "node --test scripts/*.test.cjs",
     "api:dev": "cd apps/api && mix phx.server",
+    "api:inspect": "node scripts/api-inspect.cjs",
     "api:generate": "cd apps/api && mix ash_typescript.codegen",
     "precommit": "pnpm run test:tooling && pnpm run web:format:check && pnpm run web:build && pnpm run web:check && cd apps/api && mix precommit"
   },
