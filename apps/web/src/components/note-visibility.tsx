@@ -70,7 +70,7 @@ export function NoteVisibilityMenu({
   const characters = useCharactersList(campaignId).data.filter(
     character => isGm || character.isMine
   );
-  const setVisibility = useNoteVisibility(campaignId);
+  const setVisibility = useNoteVisibility(campaignId, id);
   const value =
     visibility === "character" ? `character:${characterId}` : visibility;
   const label = "Who can read";
@@ -78,11 +78,10 @@ export function NoteVisibilityMenu({
   function choose(next: string) {
     if (next.startsWith("character:"))
       setVisibility.mutate({
-        id,
         visibility: "character",
         characterId: next.slice("character:".length),
       });
-    else setVisibility.mutate({ id, visibility: next as NoteVisibility });
+    else setVisibility.mutate({ visibility: next as NoteVisibility });
   }
 
   return (

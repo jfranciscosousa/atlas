@@ -1,7 +1,9 @@
 import {
   queryOptions,
   useMutation,
-  useQueryClient,
+  useSuspenseQuery,
+  type UseSuspenseQueryOptions,
+  type DataTag,
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
@@ -32,7 +34,7 @@ function actionId(action: Action) {
  */
 export function rpcKey<A extends Action>(
   action: A,
-  config?: DeepPartial<Parameters<A>[0]>,
+  config?: Parameters<A>[0] | DeepPartial<Parameters<A>[0]>,
   scope?: unknown
 ): QueryKey {
   const key = [actionId(action), config ?? {}];
@@ -40,24 +42,9 @@ export function rpcKey<A extends Action>(
   return scope === undefined ? key : [...key, scope];
 }
 
-// Mutation variables default to the action's `input`. Annotate the parameter to override.
-type InputOf<A extends Action> = Parameters<A>[0] extends { input?: infer I }
-  ? Exclude<I, undefined>
-  : never;
-
 function unwrap<T>(result: Result<T>, fallback: string) {
   if (!result.success) throw new Error(result.errors[0]?.message ?? fallback);
   return result.data;
-}
-
-// Runs `call` with a spy to read the config it passes. `call` must pass its config to `run` once.
-function configOf<A extends Action>(call: (run: A) => unknown) {
-  let config: unknown;
-  call(((c: unknown) => {
-    config = c;
-    return new Promise(() => {});
-  }) as A);
-  return config as DeepPartial<Parameters<A>[0]>;
 }
 
 // Adds the CSRF header and the abort signal. The cast keeps the action's own generics.
@@ -75,47 +62,97 @@ function withTransport<A extends Action>(
     })) as A;
 }
 
-/**
- * `call` receives `run`, the action with its own types. The key comes from the action and the
- * config that `call` passes to `run`. The data type comes from `run`'s `fields`.
- */
-export function rpcQuery<A extends Action, T>(
-  action: A,
-  call: (run: A) => Promise<Result<T>>,
-  {
-    fallback,
-    scope,
-    ...options
-  }: { fallback: string; scope?: unknown; staleTime?: number; retry?: boolean }
+// Currying preserves the generated action's generic result for the selected fields.
+export function rpcQuery<C extends object, T>(
+  action: (config: C) => Promise<Result<T>>
 ) {
-  return queryOptions({
-    queryKey: rpcKey(action, configOf(call), scope),
-    queryFn: async ({ signal, meta }) =>
-      unwrap(await call(withTransport(action, meta, signal)), fallback),
-    retry: false,
-    ...options,
-  });
+  return (
+    config: C,
+    fallback: string,
+    {
+      scope,
+      ...options
+    }: { scope?: unknown; staleTime?: number; retry?: boolean } = {}
+  ) =>
+    queryOptions({
+      queryKey: rpcKey(action, config, scope),
+      queryFn: async ({ signal, meta }) =>
+        unwrap(await withTransport(action, meta, signal)(config), fallback),
+      retry: false,
+      ...options,
+    });
+}
+
+export function suspenseHook<Args extends unknown[], T>(
+  options: (...args: Args) => UseSuspenseQueryOptions<T>
+) {
+  return function useResource(...args: Args) {
+    return useSuspenseQuery(options(...args));
+  };
+}
+
+// A refetch must not replace a document owned by a live editor.
+export const liveDocument = { staleTime: Infinity };
+
+// Live editors own section JSON. A metadata write must not replace it or seed a partial record.
+export function metadataWrite<T extends { id: string }>(
+  {
+    queryKey,
+  }: {
+    queryKey: DataTag<QueryKey, T, Error>;
+  },
+  ...invalidate: QueryKey[]
+) {
+  function onSuccess(data: Partial<T>, client: QueryClient) {
+    const metadata = Object.fromEntries(
+      Object.entries(data).filter(
+        ([key]) => key !== "id" && !key.endsWith("Json")
+      )
+    );
+    client.setQueryData(queryKey, current =>
+      current && (!data.id || current.id === data.id)
+        ? { ...current, ...metadata }
+        : current
+    );
+  }
+  return { onSuccess, invalidate };
+}
+
+// The destination reloads the list on the next visit. Refetching now would flash the new row.
+export function useCreateAndOpen<const Input, Variables = void>(
+  action: (config: {
+    input: Input;
+    fields: ["id"];
+  }) => Promise<Result<{ id: string }>>,
+  input: (variables: Variables) => Input,
+  fallback: string
+) {
+  return useRpcMutation(
+    action,
+    (run, variables: Variables) =>
+      run({ input: input(variables), fields: ["id"] }),
+    fallback
+  );
 }
 
 /** `invalidate` lists keys from `rpcKey` to refetch after success. */
-export function useRpcMutation<A extends Action, T, V = InputOf<A>>(
+export function useRpcMutation<A extends Action, T, V>(
   action: A,
   call: (run: A, variables: V) => Promise<Result<T>>,
+  fallback: string,
   {
-    fallback,
     invalidate = [],
     onSuccess,
   }: {
-    fallback: string;
     invalidate?: QueryKey[];
     onSuccess?: (data: T, queryClient: QueryClient) => unknown;
-  }
+  } = {}
 ) {
-  const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: rpcKey(action),
     mutationFn: async (variables: V, { meta }) =>
       unwrap(await call(withTransport(action, meta), variables), fallback),
-    onSuccess: async data => {
+    onSuccess: async (data, _variables, _result, { client: queryClient }) => {
       await onSuccess?.(data, queryClient);
       await Promise.all(
         invalidate.map(queryKey => queryClient.invalidateQueries({ queryKey }))

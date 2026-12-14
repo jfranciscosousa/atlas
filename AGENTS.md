@@ -8,6 +8,8 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
 - `apps/web`: TanStack Start SPA. All application pages belong here.
 - `packages/api-client`: generated AshTypescript contracts. Run `pnpm run api:generate`
   from the root after changing exposed actions. Do not edit generated contracts by hand.
+  For RPC work and reviews, use `pnpm api:inspect renameNote` with the action name instead of
+  reading the full generated files.
 - Application pages and frontend source stay in `apps/web`; do not add application LiveViews.
 - Approved release exception: Phoenix may serve public compiled frontend outputs when
   `SERVE_FRONTEND=true`. Frontend compilation remains a separate build step, never a Mix task.

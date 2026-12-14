@@ -26,29 +26,27 @@ export function searchQueryOptions(
     staleTime = 10_000,
   }: SearchOptions = {}
 ) {
-  return rpcQuery(
-    search,
-    async run => {
-      const result = await run({
-        input: {
-          query,
-          limit,
-          ...(campaignId && { campaignId }),
-          ...(kinds && { kinds: [...kinds] }),
-          ...(archived !== undefined && { archived }),
-          ...(offset && { offset }),
-        },
-      });
-      return result.success
-        ? { success: true as const, data: result.data as SearchResponse }
-        : result;
-    },
+  const options = rpcQuery(search)(
     {
-      fallback: "Could not search.",
+      input: {
+        query,
+        limit,
+        ...(campaignId && { campaignId }),
+        ...(kinds && { kinds: [...kinds] }),
+        ...(archived !== undefined && { archived }),
+        ...(offset && { offset }),
+      },
+    },
+    "Could not search.",
+    {
       // Entries change often, and a search is cheap to repeat.
       staleTime,
     }
   );
+  return {
+    ...options,
+    select: (data: Record<string, unknown>) => data as SearchResponse,
+  };
 }
 
 /** Searches all campaigns the person may read. A blank query does not search. */

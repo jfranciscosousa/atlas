@@ -41,8 +41,7 @@ import { usePageTitle } from "../hooks/use-page-title";
 import {
   entriesQueryOptions,
   useEntriesList,
-  useEntryArchive,
-  useEntryRestore,
+  useEntryArchiveChange,
 } from "../hooks/use-entries";
 import { useDebounced } from "../hooks/use-debounced";
 import { campaignQueryOptions, useCampaign } from "../hooks/use-campaigns";
@@ -172,9 +171,7 @@ function EntriesPage() {
   // The kind, the query, the sort and the page are filters of one page. They stay out of the title.
   usePageTitle(archived ? "Archived world entries" : "World", campaign.name);
   const all = useEntriesList(campaignId, { archived, sort }).data;
-  const archiveEntry = useEntryArchive(campaignId);
-  const restoreEntry = useEntryRestore(campaignId);
-  const archive = archived ? restoreEntry : archiveEntry;
+  const archive = useEntryArchiveChange(campaignId, archived);
   const noun = kind ? ENTRY_KIND_LABELS[kind].plural : "World entries";
 
   // The box types at once. The URL follows after a pause, and the search runs on the URL.

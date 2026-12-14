@@ -15,9 +15,8 @@ import { useTabState } from "../hooks/use-search-target";
 import { usePageTitle } from "../hooks/use-page-title";
 import {
   useEntry,
-  useEntryArchive,
+  useEntryArchiveChange,
   useEntryRename,
-  useEntryRestore,
 } from "../hooks/use-entries";
 import { useCampaign } from "../hooks/use-campaigns";
 
@@ -43,8 +42,11 @@ export function EntryPage({
   const campaign = useCampaign(campaignId).data;
   const entry = useEntry(entryId).data;
   const rename = useEntryRename(campaignId, entryId);
-  const archive = useEntryArchive(campaignId, entryId);
-  const restore = useEntryRestore(campaignId, entryId);
+  const archive = useEntryArchiveChange(
+    campaignId,
+    !!entry.archivedAt,
+    entryId
+  );
   const [name, setName] = useState(entry.name);
   const [tab, setTab] = useTabState(SECTION_TABS, "description");
   const RichTextEditor = getEditor();
@@ -72,7 +74,7 @@ export function EntryPage({
     }
   }
 
-  const error = rename.error ?? archive.error ?? restore.error;
+  const error = rename.error ?? archive.error;
 
   return (
     <div className="space-y-8">
@@ -142,8 +144,8 @@ export function EntryPage({
                 id="entry-restore"
                 variant="outline"
                 size="sm"
-                disabled={restore.isPending}
-                onClick={() => restore.mutate(entry.id)}
+                disabled={archive.isPending}
+                onClick={() => archive.mutate(entry.id)}
               >
                 <ArchiveRestoreIcon
                   aria-hidden="true"

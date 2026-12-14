@@ -74,6 +74,25 @@ defmodule AtlasWeb.CampaignRpcTest do
     end
   end
 
+  test "the validation endpoint checks a campaign name without creating a campaign", ctx do
+    {session, token} = csrf(ctx.gm)
+
+    for {name, valid?} <- [{"Ember", true}, {String.duplicate("a", 201), false}] do
+      response =
+        session
+        |> recycle()
+        |> put_private(:plug_skip_csrf_protection, false)
+        |> put_req_header("x-csrf-token", token)
+        |> post(~p"/rpc/validate", %{action: "create_campaign", input: %{name: name}})
+        |> json_response(200)
+
+      assert response["success"] == valid?
+    end
+
+    assert %{"data" => [%{"name" => "The Sunken Keep"}]} =
+             rpc(ctx.gm, "list_campaigns", %{fields: ["name"]})
+  end
+
   test "names must be present and at most 200 characters", ctx do
     for input <- [%{}, %{name: "  "}, %{name: String.duplicate("a", 201)}] do
       assert %{"success" => false} =

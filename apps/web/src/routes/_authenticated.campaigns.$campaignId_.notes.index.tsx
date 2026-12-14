@@ -9,8 +9,7 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { usePageTitle } from "../hooks/use-page-title";
 import {
   notesQueryOptions,
-  useNoteArchive,
-  useNoteRestore,
+  useNoteArchiveChange,
   useNotesList,
 } from "../hooks/use-notes";
 import { charactersQueryOptions } from "../hooks/use-characters";
@@ -84,9 +83,7 @@ function NotesPage() {
   const { archived = false, sessionNotes = false } = Route.useSearch();
   const campaign = useCampaign(campaignId).data;
   const notes = useNotesList(campaignId, archived, sessionNotes).data;
-  const archiveNote = useNoteArchive(campaignId);
-  const restoreNote = useNoteRestore(campaignId);
-  const archive = archived ? restoreNote : archiveNote;
+  const archive = useNoteArchiveChange(campaignId, archived);
   usePageTitle(archived ? "Archived notes" : "Notes", campaign.name);
 
   return (

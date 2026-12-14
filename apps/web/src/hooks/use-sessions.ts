@@ -1,4 +1,3 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
 import {
   createSession,
   draftSessionLog,
@@ -7,7 +6,15 @@ import {
   updateSessionDetails,
 } from "@atlas/api-client";
 
-import { rpcKey, rpcQuery, useRpcMutation } from "../lib/rpc-query.ts";
+import {
+  metadataWrite,
+  rpcKey,
+  rpcQuery,
+  suspenseHook,
+  liveDocument,
+  useCreateAndOpen,
+  useRpcMutation,
+} from "../lib/rpc-query.ts";
 
 export type SessionSection = "log" | "prep";
 
@@ -15,60 +22,47 @@ const sessionsKey = (campaignId: string) =>
   rpcKey(listSessions, { input: { campaignId } });
 
 export function sessionsQueryOptions(campaignId: string) {
-  return rpcQuery(
-    listSessions,
-    run =>
-      run({
-        input: { campaignId },
-        fields: ["id", "number", "title", "playedOn", "status"],
-      }),
-    { fallback: "Could not load the sessions." }
+  return rpcQuery(listSessions)(
+    {
+      input: { campaignId },
+      fields: ["id", "number", "title", "playedOn", "status"],
+    },
+    "Could not load the sessions."
   );
 }
 
-export function useSessionsList(campaignId: string) {
-  return useSuspenseQuery(sessionsQueryOptions(campaignId));
-}
+export const useSessionsList = suspenseHook(sessionsQueryOptions);
 
-// No list refetch here: the list route reloads on every visit, and a refetch would flash the
-// new session in the list before its page opens.
 export function useSessionCreate(campaignId: string) {
-  return useRpcMutation(
+  return useCreateAndOpen(
     createSession,
-    (run, _: void) => run({ input: { campaignId }, fields: ["id"] }),
-    { fallback: "Could not create the session." }
+    () => ({ campaignId }),
+    "Could not create the session."
   );
 }
 
 // A player's request for the prep fields comes back empty. Only the GM's page reads them.
 export function sessionQueryOptions(sessionId: string) {
-  return rpcQuery(
-    getSession,
-    run =>
-      run({
-        getBy: { id: sessionId },
-        fields: [
-          "id",
-          "campaignId",
-          "number",
-          "title",
-          "playedOn",
-          "status",
-          "logJson",
-          "prepJson",
-        ],
-      }),
+  return rpcQuery(getSession)(
     {
-      fallback: "Session not found.",
-      // The editors own the documents after load. A refetch must not replace them.
-      staleTime: Infinity,
-    }
+      getBy: { id: sessionId },
+      fields: [
+        "id",
+        "campaignId",
+        "number",
+        "title",
+        "playedOn",
+        "status",
+        "logJson",
+        "prepJson",
+      ],
+    },
+    "Session not found.",
+    liveDocument
   );
 }
 
-export function useSession(sessionId: string) {
-  return useSuspenseQuery(sessionQueryOptions(sessionId));
-}
+export const useSession = suspenseHook(sessionQueryOptions);
 
 export function useSessionDetails(campaignId: string, sessionId: string) {
   return useRpcMutation(
@@ -86,16 +80,8 @@ export function useSessionDetails(campaignId: string, sessionId: string) {
         input,
         fields: ["title", "playedOn", "status"],
       }),
-    {
-      fallback: "Could not update the session.",
-      // Refetching the session would hand the open editors an older revision.
-      onSuccess: (details, queryClient) =>
-        queryClient.setQueryData(
-          sessionQueryOptions(sessionId).queryKey,
-          session => session && { ...session, ...details }
-        ),
-      invalidate: [sessionsKey(campaignId)],
-    }
+    "Could not update the session.",
+    metadataWrite(sessionQueryOptions(sessionId), sessionsKey(campaignId))
   );
 }
 
@@ -108,6 +94,6 @@ export function useSessionDraftLog(sessionId: string) {
         input: { id: sessionId },
         fields: ["draft", "conflicts"],
       }),
-    { fallback: "Could not draft the log." }
+    "Could not draft the log."
   );
 }
