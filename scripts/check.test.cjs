@@ -108,8 +108,8 @@ test("recommendTests finds existing tests and falls back to stale API tests", ()
   );
 
   assert.deepEqual(commands, [
-    "cd apps/api && mix test --stale",
-    "cd apps/api && mix test test/atlas/search/match_test.exs",
+    "(cd apps/api && mix test --stale)",
+    "(cd apps/api && mix test test/atlas/search/match_test.exs)",
     "node --test scripts/api-inspect.test.cjs",
     "pnpm --filter @atlas/web exec vitest run src/lib/rpc.test.ts",
   ]);
@@ -129,7 +129,18 @@ test("renames use the destination path and deletions fall back to stale tests", 
     [{ status: "D", path: "apps/api/lib/atlas/search.ex" }],
     repoRoot,
   );
-  assert.deepEqual(deleted.commands, ["cd apps/api && mix test --stale"]);
+  assert.deepEqual(deleted.commands, ["(cd apps/api && mix test --stale)"]);
+});
+
+test("quote route parameters and flag API files outside stale coverage", () => {
+  const dir = tempRepo();
+  write(dir, "README.md");
+  publishBase(dir);
+  write(dir, "apps/web/src/routes/$id.test.tsx");
+  write(dir, "apps/api/config/test.exs");
+  const result = runCheck(dir, "--dry-run");
+  assert.ok(result.stdout.includes("vitest run 'src/routes/$id.test.tsx'"));
+  assert.match(result.stdout, /Choose API tests manually.*\n  apps\/api\/config\/test.exs/);
 });
 
 test("runCommand returns the command exit status", () => {
@@ -213,13 +224,17 @@ test("the script returns the precommit exit status", () => {
   write(dir, "README.md", "base\n");
   publishBase(dir);
   write(dir, "README.md", "changed\n");
+  assert.match(runCheck(dir).stderr, /linked worktree/);
+  const worktree = join(dir, "linked");
+  execFileSync("git", ["worktree", "add", "-q", "--detach", worktree], { cwd: dir });
+  write(worktree, "README.md", "changed\n");
 
   const bin = join(dir, "bin");
   write(dir, "bin/pnpm", "#!/usr/bin/env node\nprocess.exit(9);\n");
   chmodSync(join(bin, "pnpm"), 0o755);
 
   const result = spawnSync(process.execPath, [checkPath], {
-    cwd: dir,
+    cwd: worktree,
     encoding: "utf8",
     env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
   });

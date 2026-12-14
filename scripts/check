@@ -125,65 +125,44 @@ function scriptTestFor(path) {
   return `${path.replace(/\.(?:cjs|mjs|js)$/, "")}.test.cjs`;
 }
 
+function quote(path) {
+  return /^[\w./-]+$/.test(path) ? path : "'" + path.replaceAll("'", "'\\''") + "'";
+}
+
 function recommendTests(changed, root, exists = existsSync) {
   const commands = new Set();
   const unmatchedWeb = [];
-  let apiNeedsStale = false;
-
+  const unmatchedApi = [];
   for (const entry of changed) {
-    if (entry.status === "D") {
-      for (const path of entryPaths(entry)) {
-        if (path.startsWith(API_PREFIX)) apiNeedsStale = true;
-        else if (path.startsWith(WEB_PREFIX)) unmatchedWeb.push(path);
-      }
-      continue;
-    }
-
-    const paths = entry.to ? [entry.to] : [entry.path];
-    for (const path of paths) {
-      if (path.startsWith(`${API_PREFIX}test/`) && path.endsWith("_test.exs")) {
-        commands.add(`cd apps/api && mix test ${path.slice(API_PREFIX.length)}`);
-        continue;
-      }
-      if (path.startsWith(`${WEB_PREFIX}src/`) && /\.test\.tsx?$/.test(path)) {
-        commands.add(
-          `pnpm --filter @atlas/web exec vitest run ${path.slice(WEB_PREFIX.length)}`,
-        );
-        continue;
-      }
-      if (path.startsWith("scripts/") && path.endsWith(".test.cjs")) {
-        commands.add(`node --test ${path}`);
-        continue;
-      }
-      if (path.startsWith(`${API_PREFIX}lib/`) && path.endsWith(".ex")) {
+    const path = entry.to ?? entry.path;
+    const deleted = entry.status === "D";
+    if (path.startsWith(API_PREFIX)) {
+      if (!deleted && path.startsWith("apps/api/test/") && path.endsWith("_test.exs")) {
+        commands.add(`(cd apps/api && mix test ${quote(path.slice(API_PREFIX.length))})`);
+      } else if (path.startsWith("apps/api/lib/") && path.endsWith(".ex")) {
         const test = apiTestFor(path);
-        if (exists(join(root, test))) {
-          commands.add(`cd apps/api && mix test ${test.slice(API_PREFIX.length)}`);
+        if (!deleted && exists(join(root, test))) {
+          commands.add(`(cd apps/api && mix test ${quote(test.slice(API_PREFIX.length))})`);
         } else {
-          apiNeedsStale = true;
+          commands.add("(cd apps/api && mix test --stale)");
+          unmatchedApi.push(path);
         }
-        continue;
+      } else {
+        unmatchedApi.push(path);
       }
-      if (path.startsWith(`${WEB_PREFIX}src/`) && /\.(ts|tsx)$/.test(path)) {
-        const test = webTestFor(path);
-        if (test && exists(join(root, test))) {
-          commands.add(
-            `pnpm --filter @atlas/web exec vitest run ${test.slice(WEB_PREFIX.length)}`,
-          );
-        } else {
-          unmatchedWeb.push(path);
-        }
-        continue;
+    } else if (path.startsWith(WEB_PREFIX)) {
+      const test = /\.test\.tsx?$/.test(path) ? path : webTestFor(path);
+      if (!deleted && test && exists(join(root, test))) {
+        commands.add(`pnpm --filter @atlas/web exec vitest run ${quote(test.slice(WEB_PREFIX.length))}`);
+      } else {
+        unmatchedWeb.push(path);
       }
-      if (path.startsWith("scripts/")) {
-        const test = scriptTestFor(path);
-        if (exists(join(root, test))) commands.add(`node --test ${test}`);
-      }
+    } else if (!deleted && path.startsWith("scripts/")) {
+      const test = path.endsWith(".test.cjs") ? path : scriptTestFor(path);
+      if (exists(join(root, test))) commands.add(`node --test ${quote(test)}`);
     }
   }
-
-  if (apiNeedsStale) commands.add("cd apps/api && mix test --stale");
-  return { commands: [...commands].sort(), unmatchedWeb };
+  return { commands: [...commands].sort(), unmatchedWeb, unmatchedApi };
 }
 
 function runCommand(command, args, cwd) {
@@ -258,6 +237,11 @@ function main(argv = process.argv.slice(2)) {
     for (const command of tests.commands) console.log(`  ${command}`);
   }
 
+  if (tests.unmatchedApi.length) {
+    console.log("Choose API tests manually. --stale misses atom references, support, config and migrations:");
+    for (const path of tests.unmatchedApi) console.log(`  ${path}`);
+  }
+
   if (tests.unmatchedWeb.length > 0) {
     console.log("");
     console.log("No direct web test for:");
@@ -272,6 +256,10 @@ function main(argv = process.argv.slice(2)) {
   }
 
   console.log("");
+  if (git(["rev-parse", "--git-dir"], root).trim() === ".git") {
+    console.error("Run precommit in a linked worktree, not the main checkout.");
+    return 1;
+  }
   console.log(`Running: ${plan.display}`);
   return runCommand(plan.command, plan.args, join(root, plan.cwd));
 }
