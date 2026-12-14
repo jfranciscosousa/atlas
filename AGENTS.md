@@ -56,6 +56,15 @@ before manual checks, browser use or sign-in. Use `scripts/browser` for browser 
   that is the only branch you create.
 - Commit to `master` and push only when the user says to push to `master`.
 
+## Workflow tools
+
+- Use `scripts/check --dry-run` to select precommit and suggest tests. `scripts/check` runs
+  precommit only. Choose and run focused tests separately.
+- Use `scripts/changes` to compare handwritten, generated and test changes with `origin/master`.
+  Review the diff yourself. The duplication scan is a heuristic.
+- For CI performance, use `scripts/ci-report <before-run-id> <after-run-id>`. Distinguish cache
+  restores from exact hits. For PR monitoring or merging, use the `atlas-pr-completion` skill.
+
 ## Definition of done
 
 - **Scope**: verify the original request. Leave unrelated user changes intact.
