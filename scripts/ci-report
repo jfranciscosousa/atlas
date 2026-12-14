@@ -1,0 +1,454 @@
+#!/usr/bin/env node
+const { spawnSync } = require("node:child_process");
+
+const USAGE = `Usage: scripts/ci-report <run-id> <run-id> [--repo owner/name]
+
+Compare two Atlas GitHub Actions runs. Reads runs, jobs and job logs with the
+read-only gh API. Missing logs are reported as unavailable.`;
+
+function parseArgs(argv) {
+  const runIds = [];
+  let repo = null;
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === "--help" || arg === "-h") return { help: true, runIds, repo };
+    if (arg === "--repo") {
+      const value = argv[index + 1];
+      if (!value) throw new Error("--repo needs owner/name");
+      repo = value;
+      index += 1;
+      continue;
+    }
+    if (arg.startsWith("--repo=")) {
+      repo = arg.slice("--repo=".length);
+      continue;
+    }
+    if (arg.startsWith("-")) throw new Error(`Unknown option: ${arg}`);
+    runIds.push(arg);
+  }
+
+  if (runIds.length !== 2) throw new Error("Pass exactly two run IDs.");
+  for (const runId of runIds) {
+    if (!/^\d+$/.test(runId)) throw new Error(`Invalid run ID: ${runId}`);
+  }
+  if (repo !== null && !/^[^/\s]+\/[^/\s]+$/.test(repo)) {
+    throw new Error(`Invalid repository: ${repo}. Use owner/name.`);
+  }
+
+  return { help: false, runIds, repo };
+}
+
+function ghApi(path, { raw = false } = {}) {
+  const args = ["api"];
+  if (raw) args.push("--allow-escape-sequences");
+  args.push(path);
+
+  const result = spawnSync("gh", args, {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (result.error) throw new Error(`Cannot run gh: ${result.error.message}`);
+  if (result.status !== 0) {
+    const detail = (result.stderr || "").trim().split("\n")[0];
+    throw new Error(`gh api ${path} failed${detail ? `: ${detail}` : ""}`);
+  }
+  return result.stdout;
+}
+
+function resolveRepo(explicit) {
+  if (explicit) return explicit;
+  if (process.env.GITHUB_REPOSITORY) return process.env.GITHUB_REPOSITORY;
+
+  const result = spawnSync(
+    "gh",
+    ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"],
+    { encoding: "utf8" },
+  );
+  if (result.error || result.status !== 0) {
+    throw new Error("Cannot determine repository. Pass --repo owner/name.");
+  }
+
+  const repo = result.stdout.trim();
+  if (!repo) throw new Error("Cannot determine repository. Pass --repo owner/name.");
+  return repo;
+}
+
+function fetchRun(repo, runId) {
+  const run = JSON.parse(ghApi(`repos/${repo}/actions/runs/${runId}`));
+  const jobs = JSON.parse(
+    ghApi(`repos/${repo}/actions/runs/${runId}/jobs?per_page=100`),
+  ).jobs;
+
+  const logs = {};
+  for (const job of jobs) {
+    if (!/^API(?: \d+| checks)$/.test(job.name)) continue;
+    try {
+      logs[job.id] = ghApi(`repos/${repo}/actions/jobs/${job.id}/logs`, {
+        raw: true,
+      });
+    } catch {
+      logs[job.id] = null;
+    }
+  }
+
+  return { run, jobs, logs };
+}
+
+function parseTime(value) {
+  if (!value) return null;
+  const milliseconds = Date.parse(value);
+  return Number.isFinite(milliseconds) ? milliseconds : null;
+}
+
+function secondsBetween(start, end) {
+  const startMilliseconds = parseTime(start);
+  const endMilliseconds = parseTime(end);
+  if (startMilliseconds === null || endMilliseconds === null) return null;
+  if (endMilliseconds < startMilliseconds) return null;
+  return (endMilliseconds - startMilliseconds) / 1000;
+}
+
+function findStep(job, name) {
+  return job.steps?.find(step => step.name === name) ?? null;
+}
+
+function stepSeconds(job, name) {
+  const step = findStep(job, name);
+  if (!step || step.conclusion === "skipped") return null;
+  return secondsBetween(step.started_at, step.completed_at);
+}
+
+function stripAnsi(text) {
+  return text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+}
+
+function parseExUnitSeconds(log) {
+  if (!log) return null;
+  const matches = [...stripAnsi(log).matchAll(/Finished in\s+([\d.]+)\s+seconds/g)];
+  if (matches.length === 0) return null;
+
+  const value = Number(matches[matches.length - 1][1]);
+  return Number.isFinite(value) ? value : null;
+}
+
+function parseCache(log) {
+  if (!log) return { state: "unavailable", saved: null };
+
+  const text = stripAnsi(log);
+  const hit = /Cache (?:restored from key:|hit for:)\s+mix-/.test(text);
+  const miss = /Cache not found for input keys:|Cache not found for:/.test(text);
+  const saved = /Cache saved with key:|Cache saved successfully/.test(text)
+    ? true
+    : null;
+
+  if (hit) return { state: "hit", saved };
+  if (miss) return { state: "miss", saved };
+  return { state: "unknown", saved };
+}
+
+function parseCompileFiles(log) {
+  if (!log) return null;
+  const matches = [
+    ...stripAnsi(log).matchAll(/Compiling\s+(\d+)\s+files?\s+\(\.ex\)/g),
+  ];
+  if (matches.length === 0) return null;
+  return matches.reduce((total, match) => total + Number(match[1]), 0);
+}
+
+function summarizeCache(entries) {
+  const counts = { hit: 0, miss: 0, unknown: 0, unavailable: 0 };
+  for (const entry of entries) counts[entry.state] += 1;
+  return { ...counts, total: entries.length };
+}
+
+function summarizeRun({ run, jobs, logs = {} }) {
+  const runStart = run.run_started_at ?? run.created_at ?? null;
+  const isCompleted =
+    run.status === "completed" || (!run.status && Boolean(run.conclusion));
+  const runEnd = isCompleted ? run.updated_at ?? null : null;
+
+  const apiJobs = jobs
+    .filter(job => /^API \d+$/.test(job.name))
+    .sort((left, right) => Number(left.name.slice(4)) - Number(right.name.slice(4)));
+  const checksJob = jobs.find(job => job.name === "API checks") ?? null;
+  const webJob = jobs.find(job => job.name === "Web") ?? null;
+
+  const partitions = apiJobs.map(job => {
+    const log = logs[job.id] ?? null;
+    const testSeconds = stepSeconds(job, "Run tests");
+    const exunitSeconds = parseExUnitSeconds(log);
+    return {
+      name: job.name,
+      startMs: parseTime(job.started_at),
+      endMs: parseTime(job.completed_at),
+      startSeconds: secondsBetween(runStart, job.started_at),
+      jobSeconds: secondsBetween(job.started_at, job.completed_at),
+      compileSeconds: stepSeconds(job, "Compile with warnings as errors"),
+      testSeconds,
+      exunitSeconds,
+      exunitOverheadSeconds:
+        testSeconds !== null && exunitSeconds !== null
+          ? Math.round((testSeconds - exunitSeconds) * 10) / 10
+          : null,
+      cache: parseCache(log),
+    };
+  });
+
+  const complete = partitions.length > 0 && partitions.every(p => p.jobSeconds !== null);
+  const apiWindowSeconds = complete
+    ? (Math.max(...partitions.map(p => p.endMs)) - Math.min(...partitions.map(p => p.startMs))) / 1000
+    : null;
+  const apiSumSeconds = complete
+    ? partitions.reduce((sum, p) => sum + p.jobSeconds, 0)
+    : null;
+  const apiParallelism = apiWindowSeconds > 0 ? apiSumSeconds / apiWindowSeconds : null;
+
+  const checksLog = checksJob ? logs[checksJob.id] ?? null : null;
+  const checks = checksJob
+    ? {
+        jobSeconds: secondsBetween(checksJob.started_at, checksJob.completed_at),
+        compileSeconds: stepSeconds(
+          checksJob,
+          "Compile with warnings as errors",
+        ),
+        compileFiles: parseCompileFiles(checksLog),
+        cache: parseCache(checksLog),
+        saveConclusion:
+          findStep(checksJob, "Save Mix cache")?.conclusion ?? null,
+      }
+    : null;
+
+  const web = webJob
+    ? {
+        jobSeconds: secondsBetween(webJob.started_at, webJob.completed_at),
+        buildSeconds: stepSeconds(webJob, "Build"),
+        unitTestsSeconds: stepSeconds(webJob, "Unit tests"),
+      }
+    : null;
+
+  const cacheEntries = [
+    ...(checks ? [{ name: "API checks", ...checks.cache }] : []),
+    ...partitions.map(partition => ({
+      name: partition.name,
+      ...partition.cache,
+    })),
+  ];
+
+  return {
+    id: String(run.id ?? "unknown"),
+    name: run.name ?? "unknown",
+    event: run.event ?? "unknown",
+    branch: run.head_branch ?? "unknown",
+    sha: run.head_sha ?? null,
+    conclusion: run.conclusion ?? run.status ?? "unknown",
+    status: run.status ?? "unknown",
+    startedAt: runStart,
+    wallSeconds: secondsBetween(runStart, runEnd),
+    apiWindowSeconds,
+
+    apiSumSeconds,
+
+    apiParallelism,
+    partitions,
+    checks,
+    web,
+    cacheCounts: summarizeCache(cacheEntries),
+  };
+}
+
+function formatSeconds(value) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "unavailable";
+  }
+
+  const rounded = Math.round(value * 10) / 10;
+  if (rounded < 60) {
+    return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}s`;
+  }
+
+  const minutes = Math.floor(rounded / 60);
+  const seconds = Number((rounded % 60).toFixed(1));
+  return `${minutes}m ${seconds}s`;
+}
+
+function formatSignedSeconds(value) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "unavailable";
+  }
+  const rounded = Math.round(value * 10) / 10;
+  const sign = rounded > 0 ? "+" : rounded < 0 ? "-" : "";
+  return `${sign}${formatSeconds(Math.abs(rounded))}`;
+}
+
+function formatRatio(value) {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "unavailable";
+  }
+  return `${value.toFixed(1)}x`;
+}
+
+function formatDelta(a, b) {
+  if (a === null || b === null) return "unavailable";
+  return formatSignedSeconds(b - a);
+}
+
+function formatRatioDelta(a, b) {
+  if (a === null || b === null) return "unavailable";
+  const value = Math.round((b - a) * 10) / 10;
+  const sign = value > 0 ? "+" : value < 0 ? "-" : "";
+  return `${sign}${Math.abs(value).toFixed(1)}x`;
+}
+
+function formatRunHeader(label, summary) {
+  const sha = summary.sha ? summary.sha.slice(0, 7) : "unknown";
+  return `${label}: ${summary.id}  ${summary.name}  ${summary.event}/${summary.branch}  ${sha}  ${summary.conclusion}  ${summary.startedAt ?? "start unavailable"}`;
+}
+
+function formatCacheCounts(counts) {
+  if (counts.total === 0) return "unavailable";
+
+  const parts = [];
+  if (counts.hit) parts.push(`${counts.hit}/${counts.total} hit`);
+  if (counts.miss) parts.push(`${counts.miss}/${counts.total} miss`);
+  if (counts.unknown) parts.push(`${counts.unknown}/${counts.total} unknown`);
+  if (counts.unavailable) {
+    parts.push(`${counts.unavailable}/${counts.total} unavailable`);
+  }
+  return parts.join(", ");
+}
+
+function formatCacheDetail(cache) {
+  if (cache.state === "hit") return "cache hit";
+  if (cache.state === "miss") return "cache miss";
+  if (cache.state === "unknown") return "cache unknown (no cache line in log)";
+  return "cache unavailable (log missing)";
+}
+
+function formatSave(saveConclusion, cache) {
+  if (saveConclusion === "skipped") return "save skipped";
+  if (saveConclusion === "success") {
+    return cache.saved === true
+      ? "save succeeded"
+      : "save step succeeded (outcome unavailable)";
+  }
+  if (saveConclusion) return `save ${saveConclusion}`;
+  return "save unavailable";
+}
+
+function formatRunDetails(summary) {
+  const lines = [`Run ${summary.id} details`];
+
+  if (summary.partitions.length > 0) {
+    lines.push("  API partitions");
+    for (const partition of summary.partitions) {
+      lines.push(
+        `    ${partition.name}: start ${formatSignedSeconds(partition.startSeconds)} | job ${formatSeconds(partition.jobSeconds)} | compile ${formatSeconds(partition.compileSeconds)} | test ${formatSeconds(partition.testSeconds)} | ExUnit ${formatSeconds(partition.exunitSeconds)} | overhead ${formatSignedSeconds(partition.exunitOverheadSeconds)} | ${formatCacheDetail(partition.cache)}`,
+      );
+    }
+    lines.push(
+      `  API window: ${formatSeconds(summary.apiWindowSeconds)} | partition sum: ${formatSeconds(summary.apiSumSeconds)} | parallelism: ${formatRatio(summary.apiParallelism)}`,
+    );
+  }
+
+  if (summary.checks) {
+    const compileFiles =
+      summary.checks.compileFiles === null
+        ? ""
+        : `, ${summary.checks.compileFiles} .ex files`;
+    lines.push(
+      `  API checks: job ${formatSeconds(summary.checks.jobSeconds)} | compile ${formatSeconds(summary.checks.compileSeconds)}${compileFiles} | ${formatCacheDetail(summary.checks.cache)} | ${formatSave(summary.checks.saveConclusion, summary.checks.cache)}`,
+    );
+  }
+
+  if (summary.web) {
+    lines.push(
+      `  Web: job ${formatSeconds(summary.web.jobSeconds)} | build ${formatSeconds(summary.web.buildSeconds)} | unit tests ${formatSeconds(summary.web.unitTestsSeconds)}`,
+    );
+  }
+
+  lines.push(
+    `  cache restore: ${formatCacheCounts(summary.cacheCounts)} | ${formatSave(summary.checks?.saveConclusion ?? null, summary.checks?.cache ?? { saved: null })}`,
+  );
+  return lines;
+}
+
+function formatReport(a, b) {
+  const lines = ["Atlas CI comparison"];
+  lines.push(formatRunHeader("A", a));
+  lines.push(formatRunHeader("B", b));
+  lines.push("");
+  lines.push("Key metrics");
+  lines.push(
+    "  metric                    A            B            delta",
+  );
+  lines.push(
+    `  workflow wall             ${formatSeconds(a.wallSeconds).padEnd(12)} ${formatSeconds(b.wallSeconds).padEnd(12)} ${formatDelta(a.wallSeconds, b.wallSeconds)}`,
+  );
+  lines.push(
+    `  API partition window      ${formatSeconds(a.apiWindowSeconds).padEnd(12)} ${formatSeconds(b.apiWindowSeconds).padEnd(12)} ${formatDelta(a.apiWindowSeconds, b.apiWindowSeconds)}`,
+  );
+  lines.push(
+    `  API partition sum         ${formatSeconds(a.apiSumSeconds).padEnd(12)} ${formatSeconds(b.apiSumSeconds).padEnd(12)} ${formatDelta(a.apiSumSeconds, b.apiSumSeconds)}`,
+  );
+  lines.push(
+    `  API parallelism           ${formatRatio(a.apiParallelism).padEnd(12)} ${formatRatio(b.apiParallelism).padEnd(12)} ${formatRatioDelta(a.apiParallelism, b.apiParallelism)}`,
+  );
+  lines.push(
+    `  cache restore             ${formatCacheCounts(a.cacheCounts).padEnd(12)} ${formatCacheCounts(b.cacheCounts).padEnd(12)} -`,
+  );
+  lines.push("");
+  lines.push(...formatRunDetails(a));
+  lines.push("");
+  lines.push(...formatRunDetails(b));
+  lines.push("");
+  lines.push(
+    "Sources: run and job timing from the Actions API; ExUnit and cache state from job logs. Cache hits include fallback keys. Missing logs are marked unavailable.",
+  );
+  return lines.join("\n");
+}
+
+function main(argv) {
+  const options = parseArgs(argv);
+  if (options.help) {
+    console.log(USAGE);
+    return;
+  }
+
+  const repo = resolveRepo(options.repo);
+  const [firstId, secondId] = options.runIds;
+  const first = summarizeRun(fetchRun(repo, firstId));
+  const second = summarizeRun(fetchRun(repo, secondId));
+
+  console.log(`Repository: ${repo}`);
+  console.log("");
+  console.log(formatReport(first, second));
+}
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(`ci-report: ${error.message}`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = {
+  parseArgs,
+  parseTime,
+  secondsBetween,
+  parseExUnitSeconds,
+  parseCache,
+  parseCompileFiles,
+  summarizeCache,
+  summarizeRun,
+  formatSeconds,
+  formatSignedSeconds,
+  formatRatio,
+  formatRatioDelta,
+  formatCacheCounts,
+  formatCacheDetail,
+  formatSave,
+  formatReport,
+};
