@@ -201,8 +201,7 @@ test("summary reads wall time, partition overlap, ExUnit, compile and cache from
   assert.equal(summary.apiWindowSeconds, 59);
   assert.equal(summary.apiSumSeconds, 212);
   assert.equal(summary.apiParallelism.toFixed(1), "3.6");
-  assert.equal(summary.apiWindowComplete, true);
-  assert.equal(summary.apiSumComplete, true);
+
 
   assert.equal(summary.partitions.length, 4);
   assert.equal(summary.partitions[0].name, "API 1");
@@ -242,6 +241,17 @@ test("missing logs leave ExUnit and cache unavailable instead of guessing", () =
   assert.equal(summary.cacheCounts.unavailable, 5);
   assert.match(report, /ExUnit unavailable/);
   assert.match(report, /cache unavailable \(log missing\)/);
+});
+
+test("incomplete partitions cannot produce misleading comparisons", () => {
+  const data = fixture();
+  data.jobs.find(job => job.name === "API 1").completed_at = null;
+  const summary = summarizeRun(data);
+  assert.equal(summary.apiWindowSeconds, null);
+  assert.equal(summary.apiSumSeconds, null);
+  assert.equal(summary.apiParallelism, null);
+  assert.equal(parseCache("Cache hit for: other-key").state, "unknown");
+  assert.equal(formatSeconds(119.9), "1m 59.9s");
 });
 
 test("an in-progress run has no workflow wall time", () => {

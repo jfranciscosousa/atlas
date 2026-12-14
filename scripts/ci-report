@@ -115,7 +115,8 @@ function findStep(job, name) {
 
 function stepSeconds(job, name) {
   const step = findStep(job, name);
-  return step ? secondsBetween(step.started_at, step.completed_at) : null;
+  if (!step || step.conclusion === "skipped") return null;
+  return secondsBetween(step.started_at, step.completed_at);
 }
 
 function stripAnsi(text) {
@@ -135,7 +136,7 @@ function parseCache(log) {
   if (!log) return { state: "unavailable", saved: null };
 
   const text = stripAnsi(log);
-  const hit = /Cache restored from key:|Cache hit for:/.test(text);
+  const hit = /Cache (?:restored from key:|hit for:)\s+mix-/.test(text);
   const miss = /Cache not found for input keys:|Cache not found for:/.test(text);
   const saved = /Cache saved with key:|Cache saved successfully/.test(text)
     ? true
@@ -194,38 +195,14 @@ function summarizeRun({ run, jobs, logs = {} }) {
     };
   });
 
-  const windowStarts = partitions
-    .map(partition => partition.startMs)
-    .filter(value => value !== null);
-  const windowEnds = partitions
-    .map(partition => partition.endMs)
-    .filter(value => value !== null);
-  const apiWindowSeconds =
-    windowStarts.length > 0 && windowEnds.length > 0
-      ? (Math.max(...windowEnds) - Math.min(...windowStarts)) / 1000
-      : null;
-  const apiSumComplete = partitions.every(
-    partition => partition.jobSeconds !== null,
-  );
-  const knownDurations = partitions.filter(
-    partition => partition.jobSeconds !== null,
-  );
-  const apiSumSeconds =
-    knownDurations.length === 0
-      ? null
-      : knownDurations.reduce(
-          (total, partition) => total + partition.jobSeconds,
-          0,
-        );
-  const apiWindowComplete = partitions.every(
-    partition => partition.startMs !== null && partition.endMs !== null,
-  );
-  const apiParallelism =
-    apiWindowSeconds !== null &&
-    apiWindowSeconds > 0 &&
-    apiSumSeconds !== null
-      ? apiSumSeconds / apiWindowSeconds
-      : null;
+  const complete = partitions.length > 0 && partitions.every(p => p.jobSeconds !== null);
+  const apiWindowSeconds = complete
+    ? (Math.max(...partitions.map(p => p.endMs)) - Math.min(...partitions.map(p => p.startMs))) / 1000
+    : null;
+  const apiSumSeconds = complete
+    ? partitions.reduce((sum, p) => sum + p.jobSeconds, 0)
+    : null;
+  const apiParallelism = apiWindowSeconds > 0 ? apiSumSeconds / apiWindowSeconds : null;
 
   const checksLog = checksJob ? logs[checksJob.id] ?? null : null;
   const checks = checksJob
@@ -269,9 +246,9 @@ function summarizeRun({ run, jobs, logs = {} }) {
     startedAt: runStart,
     wallSeconds: secondsBetween(runStart, runEnd),
     apiWindowSeconds,
-    apiWindowComplete,
+
     apiSumSeconds,
-    apiSumComplete,
+
     apiParallelism,
     partitions,
     checks,
@@ -291,7 +268,7 @@ function formatSeconds(value) {
   }
 
   const minutes = Math.floor(rounded / 60);
-  const seconds = Math.round(rounded % 60);
+  const seconds = Number((rounded % 60).toFixed(1));
   return `${minutes}m ${seconds}s`;
 }
 
@@ -370,7 +347,7 @@ function formatRunDetails(summary) {
       );
     }
     lines.push(
-      `  API window: ${formatSeconds(summary.apiWindowSeconds)}${summary.apiWindowComplete ? "" : " (partial)"} | partition sum: ${formatSeconds(summary.apiSumSeconds)}${summary.apiSumComplete ? "" : " (partial)"} | parallelism: ${formatRatio(summary.apiParallelism)}`,
+      `  API window: ${formatSeconds(summary.apiWindowSeconds)} | partition sum: ${formatSeconds(summary.apiSumSeconds)} | parallelism: ${formatRatio(summary.apiParallelism)}`,
     );
   }
 
@@ -426,7 +403,7 @@ function formatReport(a, b) {
   lines.push(...formatRunDetails(b));
   lines.push("");
   lines.push(
-    "Sources: run and job timing from the Actions API; ExUnit and cache state from job logs. Missing logs are marked unavailable.",
+    "Sources: run and job timing from the Actions API; ExUnit and cache state from job logs. Cache hits include fallback keys. Missing logs are marked unavailable.",
   );
   return lines.join("\n");
 }
