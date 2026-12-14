@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const { execFileSync } = require("node:child_process");
 const { lstatSync, readFileSync, readlinkSync } = require("node:fs");
-const { extname, join } = require("node:path");
+const { join } = require("node:path");
 
 const DEFAULT_BASE = "origin/master";
 const DUPLICATE_BLOCK_LINES = 6;
@@ -9,8 +9,7 @@ const MAX_DUPLICATE_GROUPS = 10;
 const MAX_DUPLICATE_OCCURRENCES = 5;
 const MAX_LARGEST_CHANGES = 10;
 const MAX_LISTED_FILES = 20;
-const MAX_PREVIEW_LINES = 3;
-const MAX_PREVIEW_COLUMNS = 120;
+const MAX_SCAN_LINES = 20000;
 const CATEGORY_ORDER = ["production", "tests", "generated", "other"];
 const CATEGORY_LABELS = {
   production: "Handwritten production",
@@ -20,7 +19,7 @@ const CATEGORY_LABELS = {
   total: "Total",
 };
 
-const USAGE = `Usage: scripts/diff-summary [base]
+const USAGE = `Usage: scripts/changes [base]
 
 Print a read-only summary of the changes between the merge base of base and HEAD,
 the index, the working tree, and untracked files.
@@ -34,7 +33,7 @@ Options:
 
 The summary separates handwritten production, tests, generated, and other files.
 It gives added and deleted line counts, the largest changes, and flags repeated
-blocks of added lines in files that are not generated.`;
+blocks in up to 20,000 added lines. Skip generated files and lines over 500 characters.`;
 
 class UsageError extends Error {}
 
@@ -120,80 +119,14 @@ function parseNameStatus(buffer) {
   return records;
 }
 
-const GENERATED_BASENAMES = new Set([
-  "pnpm-lock.yaml",
-  "package-lock.json",
-  "yarn.lock",
-  "mix.lock",
-  "Cargo.lock",
-  "go.sum",
-  "composer.lock",
-  "Gemfile.lock",
-  "poetry.lock",
-  "uv.lock",
-  "skills-lock.json",
-]);
-const GENERATED_DIRECTORIES = new Set([
-  "node_modules",
-  "dist",
-  "build",
-  "_build",
-  "deps",
-  "coverage",
-  "target",
-  "__generated__",
-  "generated",
-]);
-const PRODUCTION_EXTENSIONS = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".ex",
-  ".exs",
-  ".heex",
-  ".eex",
-  ".css",
-  ".scss",
-  ".html",
-  ".sql",
-  ".sh",
-  ".bash",
-  ".zsh",
-]);
-
-function isGenerated(path) {
-  const parts = path.split("/");
-  const base = parts[parts.length - 1];
-  if (GENERATED_BASENAMES.has(base)) return true;
-  if (path === "packages/api-client/src" || path.startsWith("packages/api-client/src/")) return true;
-  if (parts.some(part => GENERATED_DIRECTORIES.has(part))) return true;
-  if (path.startsWith("apps/api/priv/static/")) return true;
-  if (/\.(gen|generated)\.[^/]+$/.test(base)) return true;
-  if (/\.min\.(js|css)$/.test(base)) return true;
-  return false;
-}
-
-function isTest(path) {
-  const parts = path.split("/");
-  if (parts.some(part => ["test", "tests", "__tests__", "spec", "specs"].includes(part))) return true;
-  return /\.(test|spec)\.[^/]+$/.test(path);
-}
-
-function isProduction(path) {
-  if (/(^|\/)config\//.test(path)) return false;
-  const extension = extname(path).toLowerCase();
-  if (PRODUCTION_EXTENSIONS.has(extension)) return true;
-  if (path.startsWith("scripts/") && extension === "") return true;
-  return false;
-}
-
 function classifyPath(path) {
-  if (isGenerated(path)) return "generated";
-  if (isTest(path)) return "tests";
-  if (isProduction(path)) return "production";
+  if (/(^|\/)(pnpm-lock\.yaml|mix\.lock|skills-lock\.json)$/.test(path) ||
+      /^(packages\/api-client\/src|apps\/api\/priv\/resource_snapshots)\//.test(path) ||
+      /\.(gen|generated)\.[^/]+$/.test(path)) return "generated";
+  if (/(^|\/)(__tests__|tests?|specs?)\/|\.(test|spec)\.[^/]+$/.test(path)) return "tests";
+  if (path.startsWith("scripts/") || /\.(tsx?|[cm]?js|jsx|exs?|heex|eex|css|html|sql)$/.test(path)) {
+    return "production";
+  }
   return "other";
 }
 
@@ -267,80 +200,38 @@ function parseAddedLines(patch) {
   return hunks;
 }
 
-function normalizeLine(line) {
-  return line.trim().replace(/\s+/g, " ");
-}
-
-function isTrivialLine(line) {
-  const trimmed = line.trim();
-  return trimmed === "" || /^[{}()\[\];,]+$/.test(trimmed);
-}
-
-function overlapsReported(reported, path, start, end) {
-  const spans = reported.get(path);
-  return spans ? spans.some(([spanStart, spanEnd]) => start <= spanEnd && end >= spanStart) : false;
-}
-
-function markReported(reported, path, start, end) {
-  const spans = reported.get(path);
-  if (spans) spans.push([start, end]);
-  else reported.set(path, [[start, end]]);
-}
-
-function findRepeatedBlocks(sources, options = {}) {
-  const blockLines = options.blockLines ?? DUPLICATE_BLOCK_LINES;
-  const maxGroups = options.maxGroups ?? MAX_DUPLICATE_GROUPS;
-  const windows = [];
-  for (const source of sources) {
-    if (source.category === "generated") continue;
-    for (const hunk of source.hunks) {
-      const lines = hunk.lines;
-      for (let index = 0; index + blockLines <= lines.length; index++) {
-        const window = lines.slice(index, index + blockLines);
-        const meaningful = window.filter(line => !isTrivialLine(line.text)).length;
-        if (meaningful < blockLines - 1) continue;
-        windows.push({
-          hash: window.map(line => normalizeLine(line.text)).join("\n"),
-          path: source.path,
-          category: source.category,
-          start: window[0].number,
-          end: window[window.length - 1].number,
-          text: window.map(line => line.text),
-        });
+function findRepeatedBlocks(sources) {
+  const blocks = new Map();
+  const size = DUPLICATE_BLOCK_LINES;
+  for (const { path, category, hunks } of sources) {
+    if (category === "generated") continue;
+    for (const { lines } of hunks) {
+      for (let i = 0; i + size <= lines.length; i++) {
+        const window = lines.slice(i, i + size);
+        if (window.some(line => line.text.length > 500)) continue;
+        const normalized = window.map(line => line.text.trim().replace(/\s+/g, " "));
+        if (normalized.filter(line => /\w/.test(line)).length < size - 1) continue;
+        const key = normalized.join("\n");
+        const group = blocks.get(key) ?? { occurrences: [], totalOccurrences: 0 };
+        const start = window[0].number;
+        const last = group.occurrences.at(-1);
+        if (last?.path === path && start < last.start + size) continue;
+        if (group.occurrences.length < MAX_DUPLICATE_OCCURRENCES) {
+          group.occurrences.push({ path, start });
+        }
+        group.totalOccurrences++;
+        blocks.set(key, group);
       }
     }
   }
-  const byHash = new Map();
-  for (const window of windows) {
-    const occurrences = byHash.get(window.hash);
-    if (occurrences) occurrences.push(window);
-    else byHash.set(window.hash, [window]);
-  }
-  const reported = new Map();
+  const ends = new Map();
   const groups = [];
-  for (const occurrences of byHash.values()) {
-    if (occurrences.length < 2) continue;
-    const distinct = [];
-    const seen = new Set();
-    for (const occurrence of occurrences) {
-      const key = `${occurrence.path}\0${occurrence.start}\0${occurrence.end}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      distinct.push(occurrence);
-    }
-    if (distinct.length < 2) continue;
-    if (distinct.some(occurrence => overlapsReported(reported, occurrence.path, occurrence.start, occurrence.end))) {
-      continue;
-    }
-    groups.push({
-      occurrences: distinct.slice(0, MAX_DUPLICATE_OCCURRENCES),
-      totalOccurrences: distinct.length,
-      lines: distinct[0].text,
-    });
-    for (const occurrence of distinct) {
-      markReported(reported, occurrence.path, occurrence.start, occurrence.end);
-    }
-    if (groups.length >= maxGroups) break;
+  for (const group of blocks.values()) {
+    if (group.totalOccurrences < 2) continue;
+    if (group.occurrences.some(({ path, start }) => start < ends.get(path))) continue;
+    groups.push(group);
+    for (const { path, start } of group.occurrences) ends.set(path, start + size);
+    if (groups.length === MAX_DUPLICATE_GROUPS) break;
   }
   return groups;
 }
@@ -349,10 +240,6 @@ function comparePaths(left, right) {
   if (left < right) return -1;
   if (left > right) return 1;
   return 0;
-}
-
-function truncate(text, maximum) {
-  return text.length > maximum ? `${text.slice(0, maximum - 3)}...` : text;
 }
 
 function summarize(changes) {
@@ -500,36 +387,26 @@ function formatSummary({
       const locations = group.occurrences.map(occurrence => `${formatPath(occurrence.path)}:${occurrence.start}`);
       const suffix = group.totalOccurrences > group.occurrences.length ? ", ..." : "";
       lines.push(`  ${group.totalOccurrences} occurrences: ${locations.join(", ")}${suffix}`);
-      for (const line of group.lines.slice(0, MAX_PREVIEW_LINES)) {
-        lines.push(`    | ${truncate(line, MAX_PREVIEW_COLUMNS)}`);
-      }
-      if (group.lines.length > MAX_PREVIEW_LINES) lines.push("    | ...");
     }
   }
 
   return lines.join("\n");
 }
 
-function collectDuplicateSources(changes, mergeBase, git) {
-  const sources = [];
+function* collectDuplicateSources(changes, mergeBase, git) {
+  let remaining = MAX_SCAN_LINES;
   for (const change of changes) {
-    if (change.binary || change.category === "generated") continue;
-    if (change.source === "untracked") {
-      if (change.lines && change.lines.length >= DUPLICATE_BLOCK_LINES) {
-        sources.push({
-          path: change.path,
-          category: change.category,
-          hunks: [
-            {
-              start: 1,
-              lines: change.lines.map((text, index) => ({ number: index + 1, text })),
-            },
-          ],
-        });
-      }
+    if (change.binary || change.category === "generated" || change.additions < DUPLICATE_BLOCK_LINES) continue;
+    if (change.additions > remaining) {
+      console.error("Duplicate scan incomplete: skipped " + formatPath(change.path));
       continue;
     }
-    if ((change.additions ?? 0) < DUPLICATE_BLOCK_LINES) continue;
+    remaining -= change.additions;
+    if (change.source === "untracked") {
+      const lines = change.lines.map((text, index) => ({ number: index + 1, text }));
+      yield { path: change.path, hunks: [{ lines }] };
+      continue;
+    }
     const paths = change.oldPath ? [change.oldPath, change.path] : [change.path];
     const patch = gitText(git, [
       "diff",
@@ -540,18 +417,15 @@ function collectDuplicateSources(changes, mergeBase, git) {
       "--find-renames",
       mergeBase,
       "--",
-      ...paths,
+      ...paths.map(path => ":(literal)" + path),
     ]);
     const hunks = parseAddedLines(patch);
-    if (hunks.some(hunk => hunk.lines.length >= DUPLICATE_BLOCK_LINES)) {
-      sources.push({ path: change.path, category: change.category, hunks });
-    }
+    yield { path: change.path, hunks };
   }
-  return sources;
 }
 
 function resolveCommit(git, ref) {
-  const output = git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { allowFailure: true });
+  const output = git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`], { allowFailure: true });
   if (output === null) return null;
   const commit = output.toString("utf8").trim();
   return commit || null;
@@ -599,7 +473,7 @@ function main(argv = process.argv.slice(2), cwd = process.cwd()) {
 
   const baseCommit = resolveCommit(git, options.base);
   if (baseCommit === null) {
-    throw new Error(`cannot resolve base "${options.base}". Pass a base ref, for example: scripts/diff-summary origin/main`);
+    throw new Error(`cannot resolve base "${options.base}". Pass a base ref, for example: scripts/changes HEAD`);
   }
   const mergeBaseOutput = git(["merge-base", baseCommit, "HEAD"], { allowFailure: true });
   if (mergeBaseOutput === null) throw new Error(`no merge base between "${options.base}" and HEAD`);
@@ -681,9 +555,9 @@ if (require.main === module) {
     process.exitCode = main();
   } catch (error) {
     if (error instanceof UsageError) {
-      console.error(`diff-summary: ${error.message}\n\n${USAGE}`);
+      console.error(`changes: ${error.message}\n\n${USAGE}`);
     } else {
-      console.error(`diff-summary: ${error.message}`);
+      console.error(`changes: ${error.message}`);
     }
     process.exitCode = 1;
   }
