@@ -386,6 +386,21 @@ defmodule AtlasWeb.McpAudienceTest do
   end
 
   describe "the rule is in front of the agent" do
+    test "graph guidance reaches both roles without requiring a GM skill", ctx do
+      for token <- [ctx.token, ctx.player_token] do
+        %{"instructions" => instructions} = initialize(token)
+        assert instructions =~ "graph: true"
+        assert instructions =~ "both source and target audiences"
+        assert instructions =~ "Follow client permissions and Atlas access rules"
+        assert instructions =~ "Never bypass it through another tool or account"
+        assert instructions =~ "A correction alone is not permission to save"
+        assert instructions =~ "Do not offer to save corrections"
+        assert instructions =~ "Within an authorized edit, link clear references"
+        assert instructions =~ "Skip uncertain links quietly"
+        assert instructions =~ "Read the changed blocks to verify the wording"
+      end
+    end
+
     test "the server instructions keep the order to call list_skills first, and state the rule",
          ctx do
       %{"instructions" => instructions} = initialize(ctx.token)

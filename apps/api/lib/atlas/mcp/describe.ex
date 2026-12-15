@@ -14,6 +14,7 @@ defmodule Atlas.Mcp.Describe do
 
   alias Atlas.Audience
   alias Atlas.Mcp.{BlockView, Records}
+  alias Atlas.RichText.Mentions
 
   @impl true
   def run(input, opts, context) do
@@ -34,13 +35,14 @@ defmodule Atlas.Mcp.Describe do
   @spec describe([struct()], keyword(), term()) :: [map()]
   def describe(records, opts, actor) do
     campaign_ids = Records.campaign_ids(records)
+    lookup = if opts[:graph], do: &Mentions.targets/3, else: &Mentions.labels/3
 
     # The names of mentions are read as the actor, so a restricted entry stays nameless.
     labels =
       records
       |> Enum.zip(campaign_ids)
       |> Enum.map(fn {record, campaign_id} -> {campaign_id, documents(record, opts)} end)
-      |> Records.labels(actor)
+      |> Records.labels(actor, lookup)
 
     records
     |> Enum.zip(campaign_ids)
@@ -62,7 +64,16 @@ defmodule Atlas.Mcp.Describe do
     sections =
       Map.new(opts[:sections], fn section ->
         blocks = Map.fetch!(record, Atlas.RichText.json_attribute(section))
-        {section, view(blocks, labels, section in markdown)}
+
+        view =
+          cond do
+            not is_list(blocks) -> nil
+            opts[:graph] -> BlockView.graph(blocks, labels)
+            section in markdown -> Atlas.RichText.Markdown.render(blocks)
+            true -> BlockView.render(blocks, labels)
+          end
+
+        {section, view}
       end)
 
     revisions =
@@ -93,11 +104,4 @@ defmodule Atlas.Mcp.Describe do
   # A field policy replaces a hidden value with a `%Ash.ForbiddenField{}`.
   defp field(%Ash.ForbiddenField{}), do: nil
   defp field(value), do: value
-
-  # A field policy replaces a hidden section with a `%Ash.ForbiddenField{}`.
-  defp view(blocks, _labels, true) when is_list(blocks),
-    do: Atlas.RichText.Markdown.render(blocks)
-
-  defp view(blocks, labels, false) when is_list(blocks), do: BlockView.render(blocks, labels)
-  defp view(_hidden, _labels, _markdown?), do: nil
 end
