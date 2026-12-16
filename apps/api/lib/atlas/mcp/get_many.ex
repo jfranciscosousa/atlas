@@ -22,7 +22,7 @@ defmodule Atlas.Mcp.GetMany do
   @impl true
   def run(input, _opts, %{actor: actor}) do
     refs = input.arguments.refs
-    described = describe_all(refs, actor)
+    described = describe_all(refs, actor, input.arguments.graph)
 
     results =
       Enum.map(refs, fn %{kind: kind, id: id} = ref ->
@@ -36,15 +36,15 @@ defmodule Atlas.Mcp.GetMany do
   end
 
   # %{{kind, id} => described record}, for the refs that the actor may read.
-  defp describe_all(refs, actor) do
+  defp describe_all(refs, actor, graph?) do
     refs
     |> Enum.uniq()
     |> Enum.group_by(&Kinds.resource(&1.kind))
-    |> Enum.flat_map(fn {resource, refs} -> describe_resource(resource, refs, actor) end)
+    |> Enum.flat_map(fn {resource, refs} -> describe_resource(resource, refs, actor, graph?) end)
     |> Map.new()
   end
 
-  defp describe_resource(resource, refs, actor) do
+  defp describe_resource(resource, refs, actor, graph?) do
     {Describe, opts} = Ash.Resource.Info.action(resource, :describe).run
 
     records =
@@ -57,7 +57,8 @@ defmodule Atlas.Mcp.GetMany do
           Kinds.record_kind(resource, record) == kind,
           do: {{kind, id}, record}
 
-    described = Describe.describe(Enum.map(found, &elem(&1, 1)), opts, actor)
+    described =
+      Describe.describe(Enum.map(found, &elem(&1, 1)), Keyword.put(opts, :graph, graph?), actor)
 
     found |> Enum.map(&elem(&1, 0)) |> Enum.zip(described)
   end

@@ -46,7 +46,10 @@ defmodule Atlas.Mcp.BlockView do
 
   @doc "The blocks for a client. `labels` are the names from `Atlas.RichText.Mentions.labels/3`."
   @spec render([map()], map()) :: [map()]
-  def render(blocks, labels), do: blocks |> normalize() |> Enum.map(&block(&1, labels))
+  def render(blocks, labels), do: blocks |> normalize() |> render_normalized(labels)
+
+  @doc "Render blocks selected from an already normalized section."
+  def render_normalized(blocks, labels), do: Enum.map(blocks, &block(&1, labels))
 
   @doc "One line per block: its ID, type, depth and the start of its text."
   @spec outline([map()], map()) :: [map()]
@@ -58,6 +61,28 @@ defmodule Atlas.Mcp.BlockView do
     |> PlainText.flat(opts)
     |> Enum.map(fn entry ->
       %{id: entry.id, type: entry.type, depth: entry.depth, text: String.slice(entry.text, 0, 80)}
+    end)
+  end
+
+  @doc "One edge per readable target in a section, with the source block IDs in reading order."
+  def graph(blocks, targets) do
+    blocks
+    |> edges(targets)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.map(fn {{kind, id} = ref, ids} ->
+      Map.merge(Map.fetch!(targets, ref), %{kind: kind, id: id, block_ids: ids})
+    end)
+  end
+
+  defp edges(blocks, targets) do
+    Enum.flat_map(blocks, fn block ->
+      own =
+        for ref <- Atlas.RichText.Document.mention_refs([Map.delete(block, "children")]),
+            Map.has_key?(targets, ref),
+            do: {ref, block["id"]}
+
+      own ++ edges(block["children"] || [], targets)
     end)
   end
 

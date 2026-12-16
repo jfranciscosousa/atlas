@@ -32,7 +32,7 @@ defmodule Atlas.Documents.DocSurfaceCoverageTest do
     restore_checkpoint:
       "mcp_checkpoints_test.exs: a player never sees or restores the history of a section they cannot edit",
     get_many:
-      "mcp_batch_test.exs: a player gets the same as the single tools, and never a hidden record",
+      "mcp_batch_test.exs: a player gets the same as the single tools, and never a hidden record; graph omits restricted targets and secret sections",
     read_blocks_many:
       "mcp_batch_test.exs: a player reads what read_blocks gives, and nothing of a hidden entry",
     edit_blocks_many: "mcp_batch_test.exs: a player cannot reach a hidden entry"

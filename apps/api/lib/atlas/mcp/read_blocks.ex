@@ -125,7 +125,7 @@ defmodule Atlas.Mcp.ReadBlocks do
     normalized = BlockView.normalize(blocks)
 
     with {:ok, found} <- ids |> Enum.map(&Blocks.find(normalized, &1)) |> collect() do
-      {:ok, %{blocks: BlockView.render(found, labels)}}
+      {:ok, %{blocks: BlockView.render_normalized(found, labels)}}
     end
   end
 

@@ -99,6 +99,8 @@ defmodule Atlas.Documents.Doc do
 
     # Reads many records, as the matching `get_*` tools read them. Used by the MCP tools.
     action :get_many, :map do
+      argument :graph, :boolean, allow_nil?: false, default: false
+
       argument :refs, {:array, :map} do
         allow_nil? false
 

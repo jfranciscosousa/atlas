@@ -71,12 +71,11 @@ defmodule Atlas.Mcp.Records do
   The mention labels for many texts, as `%{campaign_id => labels}`. `entries` is a list of
   `{campaign_id, documents}`. Each campaign is looked up once, however many texts it has.
   """
-  @spec labels([{String.t() | nil, [[map()]]}], term()) :: %{optional(String.t() | nil) => map()}
-  def labels(entries, actor) do
+  def labels(entries, actor, lookup \\ &Mentions.labels/3) do
     entries
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
     |> Map.new(fn {campaign_id, documents} ->
-      {campaign_id, Mentions.labels(Enum.concat(documents), actor, campaign_id)}
+      {campaign_id, lookup.(Enum.concat(documents), actor, campaign_id)}
     end)
   end
 end

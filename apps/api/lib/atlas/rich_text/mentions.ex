@@ -17,11 +17,34 @@ defmodule Atlas.RichText.Mentions do
           {String.t(), String.t()} => String.t()
         }
   # A text with no campaign, a skill, has no entries to name.
-  def labels(_documents, _actor, nil), do: %{}
-
   def labels(documents, actor, campaign_id) do
+    lookup(documents, actor, campaign_id, fn _kind, _record, name -> name end)
+  end
+
+  @doc "Readable mention targets with the audience of each label."
+  def targets(documents, actor, campaign_id) do
+    lookup(documents, actor, campaign_id, fn kind, record, name ->
+      section =
+        case kind do
+          "note" -> :body
+          "session" -> :log
+          _ -> :description
+        end
+
+      %{
+        label: name,
+        target_audience: Atlas.Audience.of_record(record, section),
+        archived: not is_nil(Map.get(record, :archived_at))
+      }
+    end)
+  end
+
+  defp lookup(_documents, _actor, nil, _project), do: %{}
+
+  defp lookup(documents, actor, campaign_id, project) do
     documents
     |> Enum.flat_map(&Document.mention_refs/1)
+    |> Enum.uniq()
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
     |> Enum.flat_map(fn {kind, ids} ->
       {:ok, kind_atom} = Kinds.fetch(kind)
@@ -29,12 +52,18 @@ defmodule Atlas.RichText.Mentions do
       kind_atom
       |> Kinds.resource()
       |> of_kind(kind_atom)
+      |> Ash.Query.select(target_fields(kind_atom))
       |> Ash.Query.filter(campaign_id == ^campaign_id and id in ^ids)
       |> Ash.read!(actor: actor)
-      |> Enum.map(&{{kind, &1.id}, label(kind, &1)})
+      |> Enum.map(&{{kind, &1.id}, project.(kind, &1, label(kind, &1))})
     end)
     |> Map.new()
   end
+
+  defp target_fields(:note), do: [:title, :visibility, :archived_at]
+  defp target_fields(:character), do: [:name]
+  defp target_fields(:session), do: [:number, :title]
+  defp target_fields(_entry), do: [:name, :kind, :hidden, :archived_at]
 
   # A resource that stores several kinds must not name a record under another kind.
   defp of_kind(resource, kind) do

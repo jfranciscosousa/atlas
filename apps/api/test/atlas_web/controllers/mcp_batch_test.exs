@@ -192,6 +192,74 @@ defmodule AtlasWeb.McpBatchTest do
                ])
     end
 
+    test "graph omits restricted targets and secret sections", ctx do
+      source = entry(ctx, "npc", "Guide", true)
+      tavern = entry(ctx, "location", "Inn", true)
+      hidden = entry(ctx, "npc", "Spy")
+      private = note(ctx, "Plans", "me_and_gm")
+      mention = fn kind, id -> %{type: "mention", props: %{kind: kind, id: id}} end
+      inn = mention.("location", tavern.id)
+      spy = mention.("npc", hidden.id)
+
+      block = %{
+        type: "paragraph",
+        content: [inn, inn, spy, mention.("note", private)],
+        children: [paragraph([inn])]
+      }
+
+      edit = edit_item("npc", source.id, "description", "")
+
+      assert {false, _} =
+               edit_many(ctx.token, [
+                 %{edit | operations: [%{op: "insert", blocks: [block]}]},
+                 edit_item("npc", source.id, "secret_notes", [spy])
+               ])
+
+      ok!(ctx.token, "archive_entry", %{id: hidden.id})
+
+      ref = %{kind: "npc", id: source.id}
+
+      graph = fn token ->
+        [%{"record" => record}] =
+          ok!(token, "get_many", %{input: %{refs: [ref], graph: true}})["results"]
+
+        record
+      end
+
+      gm = graph.(ctx.token)
+
+      assert [%{"target_audience" => "gm_only", "archived" => true, "label" => "Spy"}] =
+               gm["secret_notes"]
+
+      assert length(gm["description"]) == 3
+      assert Enum.any?(gm["description"], &(&1["target_audience"] == "me_and_gm"))
+
+      assert %{
+               "secret_notes" => nil,
+               "description_audience" => "everyone",
+               "description_revision" => 1,
+               "description" => [edge]
+             } = graph.(ctx.player_token)
+
+      assert %{
+               "label" => "Inn",
+               "target_audience" => "everyone",
+               "kind" => "location",
+               "id" => id,
+               "block_ids" => [parent, child]
+             } = edge
+
+      assert id == tavern.id
+      [stored] = section_json(Atlas.Content.Entry, source.id, :description, ctx.player)
+      assert parent == stored["id"]
+      assert child == hd(stored["children"])["id"]
+
+      read = Map.merge(ref, %{section: "description", ids: [child]})
+
+      assert %{"blocks" => [%{"id" => ^child}]} =
+               ok!(ctx.player_token, "read_blocks", %{input: read})
+    end
+
     test "a mention has the label that the reader may see", ctx do
       vex = entry(ctx, "npc", "Vex")
       plan = note(ctx, "Plan")
@@ -705,6 +773,22 @@ defmodule AtlasWeb.McpBatchTest do
       assert_flat(ctx, "get_many", 0, fn entries ->
         refs = Enum.map(entries, &%{kind: "npc", id: &1.id})
         assert length(get_many(ctx.player_token, refs)) == length(entries)
+      end)
+    end
+
+    test "graph query count stays flat when more sources mention the same target", ctx do
+      assert_flat(ctx, "get_many graph", 0, fn entries ->
+        refs = Enum.map(entries, &%{kind: "npc", id: &1.id})
+
+        results =
+          ok!(ctx.player_token, "get_many", %{input: %{refs: refs, graph: true}})["results"]
+
+        assert length(results) == length(entries)
+
+        assert Enum.all?(
+                 results,
+                 &match?(%{"record" => %{"description" => [%{"label" => "Named"}]}}, &1)
+               )
       end)
     end
 
