@@ -48,7 +48,7 @@ defmodule Atlas.MixProject do
       {:ash_credo, "~> 0.20", only: [:dev, :test], runtime: false},
       {:muex, "~> 0.13.1", only: [:dev, :test], runtime: false},
       {:oban, "~> 2.0"},
-      {:ash_typescript, "~> 0.19"},
+      {:ash_typescript, "0.19.4"},
       {:usage_rules, "~> 1.3", only: [:dev]},
       {:ash_ai, "~> 1.5"},
       {:ymlr, "~> 5.0"},
