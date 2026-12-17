@@ -1,6 +1,6 @@
 import type { AuthField } from "./auth.ts";
 
-export type AuthValues = Record<AuthField, string>;
+export type AuthValues = Partial<Record<AuthField, string>>;
 export type AuthFieldErrors = Partial<Record<AuthField, string>>;
 
 export type AuthFieldSpec = { name: AuthField; label: string };
@@ -10,7 +10,7 @@ function validateField(
   values: AuthValues,
   settingPassword: boolean
 ) {
-  const value = values[name];
+  const value = values[name] ?? "";
   if (name === "display_name" ? !value.trim() : !value)
     return `${label} is required.`;
   if (name === "display_name" && value.trim().length > 100)
@@ -29,7 +29,7 @@ function validateField(
  * error. A filled mismatch is useful feedback; an empty field is not an error yet.
  */
 export function validateAuthFields(
-  fields: AuthFieldSpec[],
+  fields: readonly AuthFieldSpec[],
   values: AuthValues,
   {
     settingPassword,
