@@ -6,7 +6,7 @@ FROM ${NODE_IMAGE} AS build
 
 # The root `prepare` script runs husky, which needs a git checkout.
 ENV HUSKY=0
-RUN npm install --global pnpm@12.28.0
+RUN npm install --global pnpm@12.29.0
 
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
