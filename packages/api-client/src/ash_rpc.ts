@@ -14,7 +14,7 @@ export interface ActionConfig {
   // Request data
   input?: Record<string, any> | undefined;
   identity?: any;
-  fields?: Array<string | Record<string, any>> | undefined; // Field selection
+  fields?: ReadonlyArray<string | Record<string, any>> | undefined; // Field selection
   filter?: Record<string, any> | undefined; // Filter options (for reads)
   sort?: string | string[] | undefined; // Sort options
   page?:
@@ -136,10 +136,10 @@ export async function executeActionRpcRequest<T>(
 
 export type GetProfileFields = UnifiedFieldSelection<UserResourceSchema>[];
 export type InferGetProfileResult<
-  Fields extends GetProfileFields,
+  Fields extends Readonly<GetProfileFields>,
 > = InferResult<UserResourceSchema, Fields>;
 
-export type GetProfileResult<Fields extends GetProfileFields> = | { success: true; data: InferGetProfileResult<Fields>; }
+export type GetProfileResult<Fields extends Readonly<GetProfileFields>> = | { success: true; data: InferGetProfileResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -149,7 +149,7 @@ export type GetProfileResult<Fields extends GetProfileFields> = | { success: tru
  *
  * @ashActionType :read
  */
-export async function getProfile<Fields extends GetProfileFields>(
+export async function getProfile<Fields extends Readonly<GetProfileFields>>(
   config: {
   tenant?: string;
   fields: Fields;
@@ -179,10 +179,10 @@ export type UpdateProfileInput = {
 export type UpdateProfileFields = UnifiedFieldSelection<UserResourceSchema>[];
 
 export type InferUpdateProfileResult<
-  Fields extends UpdateProfileFields | undefined,
+  Fields extends Readonly<UpdateProfileFields> | undefined,
 > = InferResult<UserResourceSchema, Fields>;
 
-export type UpdateProfileResult<Fields extends UpdateProfileFields | undefined = undefined> = | { success: true; data: InferUpdateProfileResult<Fields>; }
+export type UpdateProfileResult<Fields extends Readonly<UpdateProfileFields> | undefined = undefined> = | { success: true; data: InferUpdateProfileResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -192,7 +192,7 @@ export type UpdateProfileResult<Fields extends UpdateProfileFields | undefined =
  *
  * @ashActionType :update
  */
-export async function updateProfile<Fields extends UpdateProfileFields | undefined = undefined>(
+export async function updateProfile<Fields extends Readonly<UpdateProfileFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -225,10 +225,10 @@ export type CreateCampaignInput = {
 export type CreateCampaignFields = UnifiedFieldSelection<CampaignResourceSchema>[];
 
 export type InferCreateCampaignResult<
-  Fields extends CreateCampaignFields | undefined,
+  Fields extends Readonly<CreateCampaignFields> | undefined,
 > = InferResult<CampaignResourceSchema, Fields>;
 
-export type CreateCampaignResult<Fields extends CreateCampaignFields | undefined = undefined> = | { success: true; data: InferCreateCampaignResult<Fields>; }
+export type CreateCampaignResult<Fields extends Readonly<CreateCampaignFields> | undefined = undefined> = | { success: true; data: InferCreateCampaignResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -238,7 +238,7 @@ export type CreateCampaignResult<Fields extends CreateCampaignFields | undefined
  *
  * @ashActionType :create
  */
-export async function createCampaign<Fields extends CreateCampaignFields | undefined = undefined>(
+export async function createCampaign<Fields extends Readonly<CreateCampaignFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreateCampaignInput;
@@ -264,10 +264,10 @@ export async function createCampaign<Fields extends CreateCampaignFields | undef
 
 export type ListCampaignsFields = UnifiedFieldSelection<CampaignResourceSchema>[];
 export type InferListCampaignsResult<
-  Fields extends ListCampaignsFields,
+  Fields extends Readonly<ListCampaignsFields>,
 > = Array<InferResult<CampaignResourceSchema, Fields>>;
 
-export type ListCampaignsResult<Fields extends ListCampaignsFields> = | { success: true; data: InferListCampaignsResult<Fields>; }
+export type ListCampaignsResult<Fields extends Readonly<ListCampaignsFields>> = | { success: true; data: InferListCampaignsResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -277,7 +277,7 @@ export type ListCampaignsResult<Fields extends ListCampaignsFields> = | { succes
  *
  * @ashActionType :read
  */
-export async function listCampaigns<Fields extends ListCampaignsFields>(
+export async function listCampaigns<Fields extends Readonly<ListCampaignsFields>>(
   config: {
   tenant?: string;
   fields: Fields;
@@ -305,10 +305,10 @@ export async function listCampaigns<Fields extends ListCampaignsFields>(
 
 export type GetCampaignFields = UnifiedFieldSelection<CampaignResourceSchema>[];
 export type InferGetCampaignResult<
-  Fields extends GetCampaignFields,
+  Fields extends Readonly<GetCampaignFields>,
 > = InferResult<CampaignResourceSchema, Fields>;
 
-export type GetCampaignResult<Fields extends GetCampaignFields> = | { success: true; data: InferGetCampaignResult<Fields>; }
+export type GetCampaignResult<Fields extends Readonly<GetCampaignFields>> = | { success: true; data: InferGetCampaignResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -318,7 +318,7 @@ export type GetCampaignResult<Fields extends GetCampaignFields> = | { success: t
  *
  * @ashActionType :read
  */
-export async function getCampaign<Fields extends GetCampaignFields>(
+export async function getCampaign<Fields extends Readonly<GetCampaignFields>>(
   config: {
   tenant?: string;
   getBy: {
@@ -351,10 +351,10 @@ export type ClaimCharacterInput = {
 export type ClaimCharacterFields = UnifiedFieldSelection<CharacterResourceSchema>[];
 
 export type InferClaimCharacterResult<
-  Fields extends ClaimCharacterFields | undefined,
+  Fields extends Readonly<ClaimCharacterFields> | undefined,
 > = InferResult<CharacterResourceSchema, Fields>;
 
-export type ClaimCharacterResult<Fields extends ClaimCharacterFields | undefined = undefined> = | { success: true; data: InferClaimCharacterResult<Fields>; }
+export type ClaimCharacterResult<Fields extends Readonly<ClaimCharacterFields> | undefined = undefined> = | { success: true; data: InferClaimCharacterResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -364,7 +364,7 @@ export type ClaimCharacterResult<Fields extends ClaimCharacterFields | undefined
  *
  * @ashActionType :create
  */
-export async function claimCharacter<Fields extends ClaimCharacterFields | undefined = undefined>(
+export async function claimCharacter<Fields extends Readonly<ClaimCharacterFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: ClaimCharacterInput;
@@ -395,10 +395,10 @@ export type CreateCharacterInput = {
 export type CreateCharacterFields = UnifiedFieldSelection<CharacterResourceSchema>[];
 
 export type InferCreateCharacterResult<
-  Fields extends CreateCharacterFields | undefined,
+  Fields extends Readonly<CreateCharacterFields> | undefined,
 > = InferResult<CharacterResourceSchema, Fields>;
 
-export type CreateCharacterResult<Fields extends CreateCharacterFields | undefined = undefined> = | { success: true; data: InferCreateCharacterResult<Fields>; }
+export type CreateCharacterResult<Fields extends Readonly<CreateCharacterFields> | undefined = undefined> = | { success: true; data: InferCreateCharacterResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -408,7 +408,7 @@ export type CreateCharacterResult<Fields extends CreateCharacterFields | undefin
  *
  * @ashActionType :create
  */
-export async function createCharacter<Fields extends CreateCharacterFields | undefined = undefined>(
+export async function createCharacter<Fields extends Readonly<CreateCharacterFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreateCharacterInput;
@@ -440,10 +440,10 @@ export type CreateUnclaimedCharacterInput = {
 export type CreateUnclaimedCharacterFields = UnifiedFieldSelection<CharacterResourceSchema>[];
 
 export type InferCreateUnclaimedCharacterResult<
-  Fields extends CreateUnclaimedCharacterFields | undefined,
+  Fields extends Readonly<CreateUnclaimedCharacterFields> | undefined,
 > = InferResult<CharacterResourceSchema, Fields>;
 
-export type CreateUnclaimedCharacterResult<Fields extends CreateUnclaimedCharacterFields | undefined = undefined> = | { success: true; data: InferCreateUnclaimedCharacterResult<Fields>; }
+export type CreateUnclaimedCharacterResult<Fields extends Readonly<CreateUnclaimedCharacterFields> | undefined = undefined> = | { success: true; data: InferCreateUnclaimedCharacterResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -453,7 +453,7 @@ export type CreateUnclaimedCharacterResult<Fields extends CreateUnclaimedCharact
  *
  * @ashActionType :create
  */
-export async function createUnclaimedCharacter<Fields extends CreateUnclaimedCharacterFields | undefined = undefined>(
+export async function createUnclaimedCharacter<Fields extends Readonly<CreateUnclaimedCharacterFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreateUnclaimedCharacterInput;
@@ -484,10 +484,10 @@ export type JoinCampaignInput = {
 export type JoinCampaignFields = UnifiedFieldSelection<CharacterResourceSchema>[];
 
 export type InferJoinCampaignResult<
-  Fields extends JoinCampaignFields | undefined,
+  Fields extends Readonly<JoinCampaignFields> | undefined,
 > = InferResult<CharacterResourceSchema, Fields>;
 
-export type JoinCampaignResult<Fields extends JoinCampaignFields | undefined = undefined> = | { success: true; data: InferJoinCampaignResult<Fields>; }
+export type JoinCampaignResult<Fields extends Readonly<JoinCampaignFields> | undefined = undefined> = | { success: true; data: InferJoinCampaignResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -497,7 +497,7 @@ export type JoinCampaignResult<Fields extends JoinCampaignFields | undefined = u
  *
  * @ashActionType :create
  */
-export async function joinCampaign<Fields extends JoinCampaignFields | undefined = undefined>(
+export async function joinCampaign<Fields extends Readonly<JoinCampaignFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: JoinCampaignInput;
@@ -527,10 +527,10 @@ export type ListCharactersInput = {
 
 export type ListCharactersFields = UnifiedFieldSelection<CharacterResourceSchema>[];
 export type InferListCharactersResult<
-  Fields extends ListCharactersFields,
+  Fields extends Readonly<ListCharactersFields>,
 > = Array<InferResult<CharacterResourceSchema, Fields>>;
 
-export type ListCharactersResult<Fields extends ListCharactersFields> = | { success: true; data: InferListCharactersResult<Fields>; }
+export type ListCharactersResult<Fields extends Readonly<ListCharactersFields>> = | { success: true; data: InferListCharactersResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -540,7 +540,7 @@ export type ListCharactersResult<Fields extends ListCharactersFields> = | { succ
  *
  * @ashActionType :read
  */
-export async function listCharacters<Fields extends ListCharactersFields>(
+export async function listCharacters<Fields extends Readonly<ListCharactersFields>>(
   config: {
   tenant?: string;
   input: ListCharactersInput;
@@ -570,10 +570,10 @@ export async function listCharacters<Fields extends ListCharactersFields>(
 
 export type GetCharacterFields = UnifiedFieldSelection<CharacterResourceSchema>[];
 export type InferGetCharacterResult<
-  Fields extends GetCharacterFields,
+  Fields extends Readonly<GetCharacterFields>,
 > = InferResult<CharacterResourceSchema, Fields>;
 
-export type GetCharacterResult<Fields extends GetCharacterFields> = | { success: true; data: InferGetCharacterResult<Fields>; }
+export type GetCharacterResult<Fields extends Readonly<GetCharacterFields>> = | { success: true; data: InferGetCharacterResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -583,7 +583,7 @@ export type GetCharacterResult<Fields extends GetCharacterFields> = | { success:
  *
  * @ashActionType :read
  */
-export async function getCharacter<Fields extends GetCharacterFields>(
+export async function getCharacter<Fields extends Readonly<GetCharacterFields>>(
   config: {
   tenant?: string;
   getBy: {
@@ -616,10 +616,10 @@ export type RenameCharacterInput = {
 export type RenameCharacterFields = UnifiedFieldSelection<CharacterResourceSchema>[];
 
 export type InferRenameCharacterResult<
-  Fields extends RenameCharacterFields | undefined,
+  Fields extends Readonly<RenameCharacterFields> | undefined,
 > = InferResult<CharacterResourceSchema, Fields>;
 
-export type RenameCharacterResult<Fields extends RenameCharacterFields | undefined = undefined> = | { success: true; data: InferRenameCharacterResult<Fields>; }
+export type RenameCharacterResult<Fields extends Readonly<RenameCharacterFields> | undefined = undefined> = | { success: true; data: InferRenameCharacterResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -629,7 +629,7 @@ export type RenameCharacterResult<Fields extends RenameCharacterFields | undefin
  *
  * @ashActionType :update
  */
-export async function renameCharacter<Fields extends RenameCharacterFields | undefined = undefined>(
+export async function renameCharacter<Fields extends Readonly<RenameCharacterFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -662,10 +662,10 @@ export type SetCharacterStatusInput = {
 export type SetCharacterStatusFields = UnifiedFieldSelection<CharacterResourceSchema>[];
 
 export type InferSetCharacterStatusResult<
-  Fields extends SetCharacterStatusFields | undefined,
+  Fields extends Readonly<SetCharacterStatusFields> | undefined,
 > = InferResult<CharacterResourceSchema, Fields>;
 
-export type SetCharacterStatusResult<Fields extends SetCharacterStatusFields | undefined = undefined> = | { success: true; data: InferSetCharacterStatusResult<Fields>; }
+export type SetCharacterStatusResult<Fields extends Readonly<SetCharacterStatusFields> | undefined = undefined> = | { success: true; data: InferSetCharacterStatusResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -675,7 +675,7 @@ export type SetCharacterStatusResult<Fields extends SetCharacterStatusFields | u
  *
  * @ashActionType :update
  */
-export async function setCharacterStatus<Fields extends SetCharacterStatusFields | undefined = undefined>(
+export async function setCharacterStatus<Fields extends Readonly<SetCharacterStatusFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -707,10 +707,10 @@ export type GetActiveInvitationInput = {
 
 export type GetActiveInvitationFields = UnifiedFieldSelection<InvitationResourceSchema>[];
 export type InferGetActiveInvitationResult<
-  Fields extends GetActiveInvitationFields,
+  Fields extends Readonly<GetActiveInvitationFields>,
 > = InferResult<InvitationResourceSchema, Fields> | null;
 
-export type GetActiveInvitationResult<Fields extends GetActiveInvitationFields> = | { success: true; data: InferGetActiveInvitationResult<Fields>; }
+export type GetActiveInvitationResult<Fields extends Readonly<GetActiveInvitationFields>> = | { success: true; data: InferGetActiveInvitationResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -720,7 +720,7 @@ export type GetActiveInvitationResult<Fields extends GetActiveInvitationFields> 
  *
  * @ashActionType :read
  */
-export async function getActiveInvitation<Fields extends GetActiveInvitationFields>(
+export async function getActiveInvitation<Fields extends Readonly<GetActiveInvitationFields>>(
   config: {
   tenant?: string;
   input: GetActiveInvitationInput;
@@ -750,10 +750,10 @@ export type GetInvitationByTokenInput = {
 
 export type GetInvitationByTokenFields = UnifiedFieldSelection<InvitationResourceSchema>[];
 export type InferGetInvitationByTokenResult<
-  Fields extends GetInvitationByTokenFields,
+  Fields extends Readonly<GetInvitationByTokenFields>,
 > = InferResult<InvitationResourceSchema, Fields> | null;
 
-export type GetInvitationByTokenResult<Fields extends GetInvitationByTokenFields> = | { success: true; data: InferGetInvitationByTokenResult<Fields>; }
+export type GetInvitationByTokenResult<Fields extends Readonly<GetInvitationByTokenFields>> = | { success: true; data: InferGetInvitationByTokenResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -763,7 +763,7 @@ export type GetInvitationByTokenResult<Fields extends GetInvitationByTokenFields
  *
  * @ashActionType :read
  */
-export async function getInvitationByToken<Fields extends GetInvitationByTokenFields>(
+export async function getInvitationByToken<Fields extends Readonly<GetInvitationByTokenFields>>(
   config: {
   tenant?: string;
   input: GetInvitationByTokenInput;
@@ -794,10 +794,10 @@ export type CreateInvitationInput = {
 export type CreateInvitationFields = UnifiedFieldSelection<InvitationResourceSchema>[];
 
 export type InferCreateInvitationResult<
-  Fields extends CreateInvitationFields | undefined,
+  Fields extends Readonly<CreateInvitationFields> | undefined,
 > = InferResult<InvitationResourceSchema, Fields>;
 
-export type CreateInvitationResult<Fields extends CreateInvitationFields | undefined = undefined> = | { success: true; data: InferCreateInvitationResult<Fields>; }
+export type CreateInvitationResult<Fields extends Readonly<CreateInvitationFields> | undefined = undefined> = | { success: true; data: InferCreateInvitationResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -807,7 +807,7 @@ export type CreateInvitationResult<Fields extends CreateInvitationFields | undef
  *
  * @ashActionType :create
  */
-export async function createInvitation<Fields extends CreateInvitationFields | undefined = undefined>(
+export async function createInvitation<Fields extends Readonly<CreateInvitationFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreateInvitationInput;
@@ -834,10 +834,10 @@ export async function createInvitation<Fields extends CreateInvitationFields | u
 export type RevokeInvitationFields = UnifiedFieldSelection<InvitationResourceSchema>[];
 
 export type InferRevokeInvitationResult<
-  Fields extends RevokeInvitationFields | undefined,
+  Fields extends Readonly<RevokeInvitationFields> | undefined,
 > = InferResult<InvitationResourceSchema, Fields>;
 
-export type RevokeInvitationResult<Fields extends RevokeInvitationFields | undefined = undefined> = | { success: true; data: InferRevokeInvitationResult<Fields>; }
+export type RevokeInvitationResult<Fields extends Readonly<RevokeInvitationFields> | undefined = undefined> = | { success: true; data: InferRevokeInvitationResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -847,7 +847,7 @@ export type RevokeInvitationResult<Fields extends RevokeInvitationFields | undef
  *
  * @ashActionType :update
  */
-export async function revokeInvitation<Fields extends RevokeInvitationFields | undefined = undefined>(
+export async function revokeInvitation<Fields extends Readonly<RevokeInvitationFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -878,10 +878,10 @@ export type CreatePlayerLogInput = {
 export type CreatePlayerLogFields = UnifiedFieldSelection<PlayerLogResourceSchema>[];
 
 export type InferCreatePlayerLogResult<
-  Fields extends CreatePlayerLogFields | undefined,
+  Fields extends Readonly<CreatePlayerLogFields> | undefined,
 > = InferResult<PlayerLogResourceSchema, Fields>;
 
-export type CreatePlayerLogResult<Fields extends CreatePlayerLogFields | undefined = undefined> = | { success: true; data: InferCreatePlayerLogResult<Fields>; }
+export type CreatePlayerLogResult<Fields extends Readonly<CreatePlayerLogFields> | undefined = undefined> = | { success: true; data: InferCreatePlayerLogResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -891,7 +891,7 @@ export type CreatePlayerLogResult<Fields extends CreatePlayerLogFields | undefin
  *
  * @ashActionType :create
  */
-export async function createPlayerLog<Fields extends CreatePlayerLogFields | undefined = undefined>(
+export async function createPlayerLog<Fields extends Readonly<CreatePlayerLogFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreatePlayerLogInput;
@@ -921,10 +921,10 @@ export type ListPlayerLogsInput = {
 
 export type ListPlayerLogsFields = UnifiedFieldSelection<PlayerLogResourceSchema>[];
 export type InferListPlayerLogsResult<
-  Fields extends ListPlayerLogsFields,
+  Fields extends Readonly<ListPlayerLogsFields>,
 > = Array<InferResult<PlayerLogResourceSchema, Fields>>;
 
-export type ListPlayerLogsResult<Fields extends ListPlayerLogsFields> = | { success: true; data: InferListPlayerLogsResult<Fields>; }
+export type ListPlayerLogsResult<Fields extends Readonly<ListPlayerLogsFields>> = | { success: true; data: InferListPlayerLogsResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -934,7 +934,7 @@ export type ListPlayerLogsResult<Fields extends ListPlayerLogsFields> = | { succ
  *
  * @ashActionType :read
  */
-export async function listPlayerLogs<Fields extends ListPlayerLogsFields>(
+export async function listPlayerLogs<Fields extends Readonly<ListPlayerLogsFields>>(
   config: {
   tenant?: string;
   input: ListPlayerLogsInput;
@@ -969,10 +969,10 @@ export type CreateSessionInput = {
 export type CreateSessionFields = UnifiedFieldSelection<SessionResourceSchema>[];
 
 export type InferCreateSessionResult<
-  Fields extends CreateSessionFields | undefined,
+  Fields extends Readonly<CreateSessionFields> | undefined,
 > = InferResult<SessionResourceSchema, Fields>;
 
-export type CreateSessionResult<Fields extends CreateSessionFields | undefined = undefined> = | { success: true; data: InferCreateSessionResult<Fields>; }
+export type CreateSessionResult<Fields extends Readonly<CreateSessionFields> | undefined = undefined> = | { success: true; data: InferCreateSessionResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -982,7 +982,7 @@ export type CreateSessionResult<Fields extends CreateSessionFields | undefined =
  *
  * @ashActionType :create
  */
-export async function createSession<Fields extends CreateSessionFields | undefined = undefined>(
+export async function createSession<Fields extends Readonly<CreateSessionFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreateSessionInput;
@@ -1013,10 +1013,10 @@ export type DraftSessionLogInput = {
 export type DraftSessionLogFields = UnifiedFieldSelection<{draft: string, conflicts: Array<string>, __type: "TypedMap", __primitiveFields: "draft" | "conflicts"}>[];
 
 export type InferDraftSessionLogResult<
-  Fields extends DraftSessionLogFields | undefined,
+  Fields extends Readonly<DraftSessionLogFields> | undefined,
 > = InferResult<{draft: string, conflicts: Array<string>, __type: "TypedMap", __primitiveFields: "draft" | "conflicts"}, Fields>;
 
-export type DraftSessionLogResult<Fields extends DraftSessionLogFields | undefined = undefined> = | { success: true; data: InferDraftSessionLogResult<Fields>; }
+export type DraftSessionLogResult<Fields extends Readonly<DraftSessionLogFields> | undefined = undefined> = | { success: true; data: InferDraftSessionLogResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1026,7 +1026,7 @@ export type DraftSessionLogResult<Fields extends DraftSessionLogFields | undefin
  *
  * @ashActionType :action
  */
-export async function draftSessionLog<Fields extends DraftSessionLogFields | undefined = undefined>(
+export async function draftSessionLog<Fields extends Readonly<DraftSessionLogFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: DraftSessionLogInput;
@@ -1056,10 +1056,10 @@ export type ListSessionsInput = {
 
 export type ListSessionsFields = UnifiedFieldSelection<SessionResourceSchema>[];
 export type InferListSessionsResult<
-  Fields extends ListSessionsFields,
+  Fields extends Readonly<ListSessionsFields>,
 > = Array<InferResult<SessionResourceSchema, Fields>>;
 
-export type ListSessionsResult<Fields extends ListSessionsFields> = | { success: true; data: InferListSessionsResult<Fields>; }
+export type ListSessionsResult<Fields extends Readonly<ListSessionsFields>> = | { success: true; data: InferListSessionsResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1069,7 +1069,7 @@ export type ListSessionsResult<Fields extends ListSessionsFields> = | { success:
  *
  * @ashActionType :read
  */
-export async function listSessions<Fields extends ListSessionsFields>(
+export async function listSessions<Fields extends Readonly<ListSessionsFields>>(
   config: {
   tenant?: string;
   input: ListSessionsInput;
@@ -1099,10 +1099,10 @@ export async function listSessions<Fields extends ListSessionsFields>(
 
 export type GetSessionFields = UnifiedFieldSelection<SessionResourceSchema>[];
 export type InferGetSessionResult<
-  Fields extends GetSessionFields,
+  Fields extends Readonly<GetSessionFields>,
 > = InferResult<SessionResourceSchema, Fields>;
 
-export type GetSessionResult<Fields extends GetSessionFields> = | { success: true; data: InferGetSessionResult<Fields>; }
+export type GetSessionResult<Fields extends Readonly<GetSessionFields>> = | { success: true; data: InferGetSessionResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1112,7 +1112,7 @@ export type GetSessionResult<Fields extends GetSessionFields> = | { success: tru
  *
  * @ashActionType :read
  */
-export async function getSession<Fields extends GetSessionFields>(
+export async function getSession<Fields extends Readonly<GetSessionFields>>(
   config: {
   tenant?: string;
   getBy: {
@@ -1147,10 +1147,10 @@ export type UpdateSessionDetailsInput = {
 export type UpdateSessionDetailsFields = UnifiedFieldSelection<SessionResourceSchema>[];
 
 export type InferUpdateSessionDetailsResult<
-  Fields extends UpdateSessionDetailsFields | undefined,
+  Fields extends Readonly<UpdateSessionDetailsFields> | undefined,
 > = InferResult<SessionResourceSchema, Fields>;
 
-export type UpdateSessionDetailsResult<Fields extends UpdateSessionDetailsFields | undefined = undefined> = | { success: true; data: InferUpdateSessionDetailsResult<Fields>; }
+export type UpdateSessionDetailsResult<Fields extends Readonly<UpdateSessionDetailsFields> | undefined = undefined> = | { success: true; data: InferUpdateSessionDetailsResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1160,7 +1160,7 @@ export type UpdateSessionDetailsResult<Fields extends UpdateSessionDetailsFields
  *
  * @ashActionType :update
  */
-export async function updateSessionDetails<Fields extends UpdateSessionDetailsFields | undefined = undefined>(
+export async function updateSessionDetails<Fields extends Readonly<UpdateSessionDetailsFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1189,10 +1189,10 @@ export async function updateSessionDetails<Fields extends UpdateSessionDetailsFi
 export type ArchiveEntryFields = UnifiedFieldSelection<EntryResourceSchema>[];
 
 export type InferArchiveEntryResult<
-  Fields extends ArchiveEntryFields | undefined,
+  Fields extends Readonly<ArchiveEntryFields> | undefined,
 > = InferResult<EntryResourceSchema, Fields>;
 
-export type ArchiveEntryResult<Fields extends ArchiveEntryFields | undefined = undefined> = | { success: true; data: InferArchiveEntryResult<Fields>; }
+export type ArchiveEntryResult<Fields extends Readonly<ArchiveEntryFields> | undefined = undefined> = | { success: true; data: InferArchiveEntryResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1202,7 +1202,7 @@ export type ArchiveEntryResult<Fields extends ArchiveEntryFields | undefined = u
  *
  * @ashActionType :update
  */
-export async function archiveEntry<Fields extends ArchiveEntryFields | undefined = undefined>(
+export async function archiveEntry<Fields extends Readonly<ArchiveEntryFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1235,10 +1235,10 @@ export type CreateEntryInput = {
 export type CreateEntryFields = UnifiedFieldSelection<EntryResourceSchema>[];
 
 export type InferCreateEntryResult<
-  Fields extends CreateEntryFields | undefined,
+  Fields extends Readonly<CreateEntryFields> | undefined,
 > = InferResult<EntryResourceSchema, Fields>;
 
-export type CreateEntryResult<Fields extends CreateEntryFields | undefined = undefined> = | { success: true; data: InferCreateEntryResult<Fields>; }
+export type CreateEntryResult<Fields extends Readonly<CreateEntryFields> | undefined = undefined> = | { success: true; data: InferCreateEntryResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1248,7 +1248,7 @@ export type CreateEntryResult<Fields extends CreateEntryFields | undefined = und
  *
  * @ashActionType :create
  */
-export async function createEntry<Fields extends CreateEntryFields | undefined = undefined>(
+export async function createEntry<Fields extends Readonly<CreateEntryFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreateEntryInput;
@@ -1282,10 +1282,10 @@ export type ListEntriesInput = {
 
 export type ListEntriesFields = UnifiedFieldSelection<EntryResourceSchema>[];
 export type InferListEntriesResult<
-  Fields extends ListEntriesFields,
+  Fields extends Readonly<ListEntriesFields>,
 > = Array<InferResult<EntryResourceSchema, Fields>>;
 
-export type ListEntriesResult<Fields extends ListEntriesFields> = | { success: true; data: InferListEntriesResult<Fields>; }
+export type ListEntriesResult<Fields extends Readonly<ListEntriesFields>> = | { success: true; data: InferListEntriesResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1295,7 +1295,7 @@ export type ListEntriesResult<Fields extends ListEntriesFields> = | { success: t
  *
  * @ashActionType :read
  */
-export async function listEntries<Fields extends ListEntriesFields>(
+export async function listEntries<Fields extends Readonly<ListEntriesFields>>(
   config: {
   tenant?: string;
   input: ListEntriesInput;
@@ -1325,10 +1325,10 @@ export async function listEntries<Fields extends ListEntriesFields>(
 
 export type GetEntryFields = UnifiedFieldSelection<EntryResourceSchema>[];
 export type InferGetEntryResult<
-  Fields extends GetEntryFields,
+  Fields extends Readonly<GetEntryFields>,
 > = InferResult<EntryResourceSchema, Fields>;
 
-export type GetEntryResult<Fields extends GetEntryFields> = | { success: true; data: InferGetEntryResult<Fields>; }
+export type GetEntryResult<Fields extends Readonly<GetEntryFields>> = | { success: true; data: InferGetEntryResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1338,7 +1338,7 @@ export type GetEntryResult<Fields extends GetEntryFields> = | { success: true; d
  *
  * @ashActionType :read
  */
-export async function getEntry<Fields extends GetEntryFields>(
+export async function getEntry<Fields extends Readonly<GetEntryFields>>(
   config: {
   tenant?: string;
   getBy: {
@@ -1371,10 +1371,10 @@ export type RenameEntryInput = {
 export type RenameEntryFields = UnifiedFieldSelection<EntryResourceSchema>[];
 
 export type InferRenameEntryResult<
-  Fields extends RenameEntryFields | undefined,
+  Fields extends Readonly<RenameEntryFields> | undefined,
 > = InferResult<EntryResourceSchema, Fields>;
 
-export type RenameEntryResult<Fields extends RenameEntryFields | undefined = undefined> = | { success: true; data: InferRenameEntryResult<Fields>; }
+export type RenameEntryResult<Fields extends Readonly<RenameEntryFields> | undefined = undefined> = | { success: true; data: InferRenameEntryResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1384,7 +1384,7 @@ export type RenameEntryResult<Fields extends RenameEntryFields | undefined = und
  *
  * @ashActionType :update
  */
-export async function renameEntry<Fields extends RenameEntryFields | undefined = undefined>(
+export async function renameEntry<Fields extends Readonly<RenameEntryFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1413,10 +1413,10 @@ export async function renameEntry<Fields extends RenameEntryFields | undefined =
 export type RestoreEntryFields = UnifiedFieldSelection<EntryResourceSchema>[];
 
 export type InferRestoreEntryResult<
-  Fields extends RestoreEntryFields | undefined,
+  Fields extends Readonly<RestoreEntryFields> | undefined,
 > = InferResult<EntryResourceSchema, Fields>;
 
-export type RestoreEntryResult<Fields extends RestoreEntryFields | undefined = undefined> = | { success: true; data: InferRestoreEntryResult<Fields>; }
+export type RestoreEntryResult<Fields extends Readonly<RestoreEntryFields> | undefined = undefined> = | { success: true; data: InferRestoreEntryResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1426,7 +1426,7 @@ export type RestoreEntryResult<Fields extends RestoreEntryFields | undefined = u
  *
  * @ashActionType :update
  */
-export async function restoreEntry<Fields extends RestoreEntryFields | undefined = undefined>(
+export async function restoreEntry<Fields extends Readonly<RestoreEntryFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1457,10 +1457,10 @@ export type SetEntryHiddenInput = {
 export type SetEntryHiddenFields = UnifiedFieldSelection<EntryResourceSchema>[];
 
 export type InferSetEntryHiddenResult<
-  Fields extends SetEntryHiddenFields | undefined,
+  Fields extends Readonly<SetEntryHiddenFields> | undefined,
 > = InferResult<EntryResourceSchema, Fields>;
 
-export type SetEntryHiddenResult<Fields extends SetEntryHiddenFields | undefined = undefined> = | { success: true; data: InferSetEntryHiddenResult<Fields>; }
+export type SetEntryHiddenResult<Fields extends Readonly<SetEntryHiddenFields> | undefined = undefined> = | { success: true; data: InferSetEntryHiddenResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1470,7 +1470,7 @@ export type SetEntryHiddenResult<Fields extends SetEntryHiddenFields | undefined
  *
  * @ashActionType :update
  */
-export async function setEntryHidden<Fields extends SetEntryHiddenFields | undefined = undefined>(
+export async function setEntryHidden<Fields extends Readonly<SetEntryHiddenFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1499,10 +1499,10 @@ export async function setEntryHidden<Fields extends SetEntryHiddenFields | undef
 export type ArchiveNoteFields = UnifiedFieldSelection<NoteResourceSchema>[];
 
 export type InferArchiveNoteResult<
-  Fields extends ArchiveNoteFields | undefined,
+  Fields extends Readonly<ArchiveNoteFields> | undefined,
 > = InferResult<NoteResourceSchema, Fields>;
 
-export type ArchiveNoteResult<Fields extends ArchiveNoteFields | undefined = undefined> = | { success: true; data: InferArchiveNoteResult<Fields>; }
+export type ArchiveNoteResult<Fields extends Readonly<ArchiveNoteFields> | undefined = undefined> = | { success: true; data: InferArchiveNoteResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1512,7 +1512,7 @@ export type ArchiveNoteResult<Fields extends ArchiveNoteFields | undefined = und
  *
  * @ashActionType :update
  */
-export async function archiveNote<Fields extends ArchiveNoteFields | undefined = undefined>(
+export async function archiveNote<Fields extends Readonly<ArchiveNoteFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1547,10 +1547,10 @@ export type CreateNoteInput = {
 export type CreateNoteFields = UnifiedFieldSelection<NoteResourceSchema>[];
 
 export type InferCreateNoteResult<
-  Fields extends CreateNoteFields | undefined,
+  Fields extends Readonly<CreateNoteFields> | undefined,
 > = InferResult<NoteResourceSchema, Fields>;
 
-export type CreateNoteResult<Fields extends CreateNoteFields | undefined = undefined> = | { success: true; data: InferCreateNoteResult<Fields>; }
+export type CreateNoteResult<Fields extends Readonly<CreateNoteFields> | undefined = undefined> = | { success: true; data: InferCreateNoteResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1560,7 +1560,7 @@ export type CreateNoteResult<Fields extends CreateNoteFields | undefined = undef
  *
  * @ashActionType :create
  */
-export async function createNote<Fields extends CreateNoteFields | undefined = undefined>(
+export async function createNote<Fields extends Readonly<CreateNoteFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreateNoteInput;
@@ -1593,10 +1593,10 @@ export type ListNotesInput = {
 
 export type ListNotesFields = UnifiedFieldSelection<NoteResourceSchema>[];
 export type InferListNotesResult<
-  Fields extends ListNotesFields,
+  Fields extends Readonly<ListNotesFields>,
 > = Array<InferResult<NoteResourceSchema, Fields>>;
 
-export type ListNotesResult<Fields extends ListNotesFields> = | { success: true; data: InferListNotesResult<Fields>; }
+export type ListNotesResult<Fields extends Readonly<ListNotesFields>> = | { success: true; data: InferListNotesResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1606,7 +1606,7 @@ export type ListNotesResult<Fields extends ListNotesFields> = | { success: true;
  *
  * @ashActionType :read
  */
-export async function listNotes<Fields extends ListNotesFields>(
+export async function listNotes<Fields extends Readonly<ListNotesFields>>(
   config: {
   tenant?: string;
   input: ListNotesInput;
@@ -1636,10 +1636,10 @@ export async function listNotes<Fields extends ListNotesFields>(
 
 export type GetNoteFields = UnifiedFieldSelection<NoteResourceSchema>[];
 export type InferGetNoteResult<
-  Fields extends GetNoteFields,
+  Fields extends Readonly<GetNoteFields>,
 > = InferResult<NoteResourceSchema, Fields>;
 
-export type GetNoteResult<Fields extends GetNoteFields> = | { success: true; data: InferGetNoteResult<Fields>; }
+export type GetNoteResult<Fields extends Readonly<GetNoteFields>> = | { success: true; data: InferGetNoteResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1649,7 +1649,7 @@ export type GetNoteResult<Fields extends GetNoteFields> = | { success: true; dat
  *
  * @ashActionType :read
  */
-export async function getNote<Fields extends GetNoteFields>(
+export async function getNote<Fields extends Readonly<GetNoteFields>>(
   config: {
   tenant?: string;
   getBy: {
@@ -1682,10 +1682,10 @@ export type RenameNoteInput = {
 export type RenameNoteFields = UnifiedFieldSelection<NoteResourceSchema>[];
 
 export type InferRenameNoteResult<
-  Fields extends RenameNoteFields | undefined,
+  Fields extends Readonly<RenameNoteFields> | undefined,
 > = InferResult<NoteResourceSchema, Fields>;
 
-export type RenameNoteResult<Fields extends RenameNoteFields | undefined = undefined> = | { success: true; data: InferRenameNoteResult<Fields>; }
+export type RenameNoteResult<Fields extends Readonly<RenameNoteFields> | undefined = undefined> = | { success: true; data: InferRenameNoteResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1695,7 +1695,7 @@ export type RenameNoteResult<Fields extends RenameNoteFields | undefined = undef
  *
  * @ashActionType :update
  */
-export async function renameNote<Fields extends RenameNoteFields | undefined = undefined>(
+export async function renameNote<Fields extends Readonly<RenameNoteFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1724,10 +1724,10 @@ export async function renameNote<Fields extends RenameNoteFields | undefined = u
 export type RestoreNoteFields = UnifiedFieldSelection<NoteResourceSchema>[];
 
 export type InferRestoreNoteResult<
-  Fields extends RestoreNoteFields | undefined,
+  Fields extends Readonly<RestoreNoteFields> | undefined,
 > = InferResult<NoteResourceSchema, Fields>;
 
-export type RestoreNoteResult<Fields extends RestoreNoteFields | undefined = undefined> = | { success: true; data: InferRestoreNoteResult<Fields>; }
+export type RestoreNoteResult<Fields extends Readonly<RestoreNoteFields> | undefined = undefined> = | { success: true; data: InferRestoreNoteResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1737,7 +1737,7 @@ export type RestoreNoteResult<Fields extends RestoreNoteFields | undefined = und
  *
  * @ashActionType :update
  */
-export async function restoreNote<Fields extends RestoreNoteFields | undefined = undefined>(
+export async function restoreNote<Fields extends Readonly<RestoreNoteFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1768,10 +1768,10 @@ export type SetNoteSessionInput = {
 export type SetNoteSessionFields = UnifiedFieldSelection<NoteResourceSchema>[];
 
 export type InferSetNoteSessionResult<
-  Fields extends SetNoteSessionFields | undefined,
+  Fields extends Readonly<SetNoteSessionFields> | undefined,
 > = InferResult<NoteResourceSchema, Fields>;
 
-export type SetNoteSessionResult<Fields extends SetNoteSessionFields | undefined = undefined> = | { success: true; data: InferSetNoteSessionResult<Fields>; }
+export type SetNoteSessionResult<Fields extends Readonly<SetNoteSessionFields> | undefined = undefined> = | { success: true; data: InferSetNoteSessionResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1781,7 +1781,7 @@ export type SetNoteSessionResult<Fields extends SetNoteSessionFields | undefined
  *
  * @ashActionType :update
  */
-export async function setNoteSession<Fields extends SetNoteSessionFields | undefined = undefined>(
+export async function setNoteSession<Fields extends Readonly<SetNoteSessionFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1815,10 +1815,10 @@ export type SetNoteVisibilityInput = {
 export type SetNoteVisibilityFields = UnifiedFieldSelection<NoteResourceSchema>[];
 
 export type InferSetNoteVisibilityResult<
-  Fields extends SetNoteVisibilityFields | undefined,
+  Fields extends Readonly<SetNoteVisibilityFields> | undefined,
 > = InferResult<NoteResourceSchema, Fields>;
 
-export type SetNoteVisibilityResult<Fields extends SetNoteVisibilityFields | undefined = undefined> = | { success: true; data: InferSetNoteVisibilityResult<Fields>; }
+export type SetNoteVisibilityResult<Fields extends Readonly<SetNoteVisibilityFields> | undefined = undefined> = | { success: true; data: InferSetNoteVisibilityResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1828,7 +1828,7 @@ export type SetNoteVisibilityResult<Fields extends SetNoteVisibilityFields | und
  *
  * @ashActionType :update
  */
-export async function setNoteVisibility<Fields extends SetNoteVisibilityFields | undefined = undefined>(
+export async function setNoteVisibility<Fields extends Readonly<SetNoteVisibilityFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1857,10 +1857,10 @@ export async function setNoteVisibility<Fields extends SetNoteVisibilityFields |
 export type ArchiveSkillFields = UnifiedFieldSelection<SkillResourceSchema>[];
 
 export type InferArchiveSkillResult<
-  Fields extends ArchiveSkillFields | undefined,
+  Fields extends Readonly<ArchiveSkillFields> | undefined,
 > = InferResult<SkillResourceSchema, Fields>;
 
-export type ArchiveSkillResult<Fields extends ArchiveSkillFields | undefined = undefined> = | { success: true; data: InferArchiveSkillResult<Fields>; }
+export type ArchiveSkillResult<Fields extends Readonly<ArchiveSkillFields> | undefined = undefined> = | { success: true; data: InferArchiveSkillResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1870,7 +1870,7 @@ export type ArchiveSkillResult<Fields extends ArchiveSkillFields | undefined = u
  *
  * @ashActionType :update
  */
-export async function archiveSkill<Fields extends ArchiveSkillFields | undefined = undefined>(
+export async function archiveSkill<Fields extends Readonly<ArchiveSkillFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -1902,10 +1902,10 @@ export type CreateSkillInput = {
 export type CreateSkillFields = UnifiedFieldSelection<SkillResourceSchema>[];
 
 export type InferCreateSkillResult<
-  Fields extends CreateSkillFields | undefined,
+  Fields extends Readonly<CreateSkillFields> | undefined,
 > = InferResult<SkillResourceSchema, Fields>;
 
-export type CreateSkillResult<Fields extends CreateSkillFields | undefined = undefined> = | { success: true; data: InferCreateSkillResult<Fields>; }
+export type CreateSkillResult<Fields extends Readonly<CreateSkillFields> | undefined = undefined> = | { success: true; data: InferCreateSkillResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1915,7 +1915,7 @@ export type CreateSkillResult<Fields extends CreateSkillFields | undefined = und
  *
  * @ashActionType :create
  */
-export async function createSkill<Fields extends CreateSkillFields | undefined = undefined>(
+export async function createSkill<Fields extends Readonly<CreateSkillFields> | undefined = undefined>(
   config: {
   tenant?: string;
   input: CreateSkillInput;
@@ -1945,10 +1945,10 @@ export type ListSkillsInput = {
 
 export type ListSkillsFields = UnifiedFieldSelection<SkillResourceSchema>[];
 export type InferListSkillsResult<
-  Fields extends ListSkillsFields,
+  Fields extends Readonly<ListSkillsFields>,
 > = Array<InferResult<SkillResourceSchema, Fields>>;
 
-export type ListSkillsResult<Fields extends ListSkillsFields> = | { success: true; data: InferListSkillsResult<Fields>; }
+export type ListSkillsResult<Fields extends Readonly<ListSkillsFields>> = | { success: true; data: InferListSkillsResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -1958,7 +1958,7 @@ export type ListSkillsResult<Fields extends ListSkillsFields> = | { success: tru
  *
  * @ashActionType :read
  */
-export async function listSkills<Fields extends ListSkillsFields>(
+export async function listSkills<Fields extends Readonly<ListSkillsFields>>(
   config: {
   tenant?: string;
   input?: ListSkillsInput;
@@ -1988,10 +1988,10 @@ export async function listSkills<Fields extends ListSkillsFields>(
 
 export type GetSkillFields = UnifiedFieldSelection<SkillResourceSchema>[];
 export type InferGetSkillResult<
-  Fields extends GetSkillFields,
+  Fields extends Readonly<GetSkillFields>,
 > = InferResult<SkillResourceSchema, Fields>;
 
-export type GetSkillResult<Fields extends GetSkillFields> = | { success: true; data: InferGetSkillResult<Fields>; }
+export type GetSkillResult<Fields extends Readonly<GetSkillFields>> = | { success: true; data: InferGetSkillResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -2001,7 +2001,7 @@ export type GetSkillResult<Fields extends GetSkillFields> = | { success: true; d
  *
  * @ashActionType :read
  */
-export async function getSkill<Fields extends GetSkillFields>(
+export async function getSkill<Fields extends Readonly<GetSkillFields>>(
   config: {
   tenant?: string;
   getBy: {
@@ -2030,10 +2030,10 @@ export async function getSkill<Fields extends GetSkillFields>(
 export type RestoreSkillFields = UnifiedFieldSelection<SkillResourceSchema>[];
 
 export type InferRestoreSkillResult<
-  Fields extends RestoreSkillFields | undefined,
+  Fields extends Readonly<RestoreSkillFields> | undefined,
 > = InferResult<SkillResourceSchema, Fields>;
 
-export type RestoreSkillResult<Fields extends RestoreSkillFields | undefined = undefined> = | { success: true; data: InferRestoreSkillResult<Fields>; }
+export type RestoreSkillResult<Fields extends Readonly<RestoreSkillFields> | undefined = undefined> = | { success: true; data: InferRestoreSkillResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -2043,7 +2043,7 @@ export type RestoreSkillResult<Fields extends RestoreSkillFields | undefined = u
  *
  * @ashActionType :update
  */
-export async function restoreSkill<Fields extends RestoreSkillFields | undefined = undefined>(
+export async function restoreSkill<Fields extends Readonly<RestoreSkillFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -2075,10 +2075,10 @@ export type UpdateSkillInput = {
 export type UpdateSkillFields = UnifiedFieldSelection<SkillResourceSchema>[];
 
 export type InferUpdateSkillResult<
-  Fields extends UpdateSkillFields | undefined,
+  Fields extends Readonly<UpdateSkillFields> | undefined,
 > = InferResult<SkillResourceSchema, Fields>;
 
-export type UpdateSkillResult<Fields extends UpdateSkillFields | undefined = undefined> = | { success: true; data: InferUpdateSkillResult<Fields>; }
+export type UpdateSkillResult<Fields extends Readonly<UpdateSkillFields> | undefined = undefined> = | { success: true; data: InferUpdateSkillResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -2088,7 +2088,7 @@ export type UpdateSkillResult<Fields extends UpdateSkillFields | undefined = und
  *
  * @ashActionType :update
  */
-export async function updateSkill<Fields extends UpdateSkillFields | undefined = undefined>(
+export async function updateSkill<Fields extends Readonly<UpdateSkillFields> | undefined = undefined>(
   config: {
   tenant?: string;
   identity: UUID;
@@ -2278,10 +2278,10 @@ export async function getImageUrl(
 
 export type GetMcpClientFields = UnifiedFieldSelection<McpClientResourceSchema>[];
 export type InferGetMcpClientResult<
-  Fields extends GetMcpClientFields,
+  Fields extends Readonly<GetMcpClientFields>,
 > = InferResult<McpClientResourceSchema, Fields>;
 
-export type GetMcpClientResult<Fields extends GetMcpClientFields> = | { success: true; data: InferGetMcpClientResult<Fields>; }
+export type GetMcpClientResult<Fields extends Readonly<GetMcpClientFields>> = | { success: true; data: InferGetMcpClientResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -2291,7 +2291,7 @@ export type GetMcpClientResult<Fields extends GetMcpClientFields> = | { success:
  *
  * @ashActionType :read
  */
-export async function getMcpClient<Fields extends GetMcpClientFields>(
+export async function getMcpClient<Fields extends Readonly<GetMcpClientFields>>(
   config: {
   tenant?: string;
   getBy: {
@@ -2351,10 +2351,10 @@ export async function revokeMcpConnection(
 
 export type ListMcpConnectionsFields = UnifiedFieldSelection<McpConnectionResourceSchema>[];
 export type InferListMcpConnectionsResult<
-  Fields extends ListMcpConnectionsFields,
+  Fields extends Readonly<ListMcpConnectionsFields>,
 > = Array<InferResult<McpConnectionResourceSchema, Fields>>;
 
-export type ListMcpConnectionsResult<Fields extends ListMcpConnectionsFields> = | { success: true; data: InferListMcpConnectionsResult<Fields>; }
+export type ListMcpConnectionsResult<Fields extends Readonly<ListMcpConnectionsFields>> = | { success: true; data: InferListMcpConnectionsResult<Fields>; }
 | { success: false; errors: AshRpcError[]; }
 
 ;
@@ -2364,7 +2364,7 @@ export type ListMcpConnectionsResult<Fields extends ListMcpConnectionsFields> = 
  *
  * @ashActionType :read
  */
-export async function listMcpConnections<Fields extends ListMcpConnectionsFields>(
+export async function listMcpConnections<Fields extends Readonly<ListMcpConnectionsFields>>(
   config: {
   tenant?: string;
   fields: Fields;

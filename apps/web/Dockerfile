@@ -1,12 +1,12 @@
 # Build context: the repository root.
-ARG NODE_IMAGE=node:26.15.0-slim
+ARG NODE_IMAGE=node:26.15.1-slim
 ARG NGINX_IMAGE=nginx:1.30.9-alpine
 
 FROM ${NODE_IMAGE} AS build
 
 # The root `prepare` script runs husky, which needs a git checkout.
 ENV HUSKY=0
-RUN npm install --global pnpm@12.28.0
+RUN npm install --global pnpm@12.29.0
 
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

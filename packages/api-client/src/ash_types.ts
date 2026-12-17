@@ -1827,17 +1827,67 @@ export type UnionToIntersection<U> = (U extends any ? (k: U) => void : never) ex
   ? I
   : never;
 
+// Map-like custom types with declared fields: their schema keys are listed
+// in __customTypeFields with their sub-field types (client names to TS
+// types). They stay primitives (a bare selection infers the bare type)
+// and also take a list of sub-fields. CustomTypeFieldKeys tests the marker
+// itself, since keyof never is string | number | symbol.
+export type CustomTypeFieldMap<T> = T extends { __customTypeFields: infer M } ? M : never;
+
+export type CustomTypeFieldKeys<T> = T extends { __customTypeFields: infer M }
+  ? keyof M & string
+  : never;
+
+export type CustomTypeSubfield<T, K> = K extends keyof CustomTypeFieldMap<T>
+  ? keyof CustomTypeFieldMap<T>[K] & string
+  : never;
+
+export type CustomTypeFieldSelection<T> = [CustomTypeFieldKeys<T>] extends [never]
+  ? never
+  : { [K in CustomTypeFieldKeys<T>]?: readonly CustomTypeSubfield<T, K>[] };
+
+// The value of a sub-field selection: an object of the selected sub-fields
+// (an array of them for an array field), nullable as the field is.
+export type InferCustomTypeValue<FieldType, SubFields, Selection> =
+  Selection extends readonly (infer S extends keyof SubFields)[]
+    ?
+        | (NonNullable<FieldType> extends readonly any[]
+            ? Array<{ [P in S]: SubFields[P] }>
+            : { [P in S]: SubFields[P] })
+        | (null extends FieldType ? null : never)
+        | (undefined extends FieldType ? undefined : never)
+    : never;
+
+// The result of a generic action or a calculation with arguments
+// returning such a type: the bare type without fields or with an empty
+// list (`fields: []` infers never[]), else the selected sub-fields.
+export type InferCustomTypeResult<ReturnType, SubFields, Fields> =
+  Fields extends readonly never[] | undefined
+    ? ReturnType
+    : InferCustomTypeValue<ReturnType, SubFields, Fields>;
+
+// The value of one selected member of a TypedMap.
+export type InferTypedMapEntry<Map, Key, Selection> = Key extends CustomTypeFieldKeys<Map>
+  ? InferCustomTypeValue<
+      Map[Key & keyof Map],
+      CustomTypeFieldMap<Map>[Key & keyof CustomTypeFieldMap<Map>],
+      Selection
+    >
+  : InferTypedMapMemberValue<Map[Key & keyof Map], Selection>;
+
 // Helper type to infer union field values, avoiding duplication between array and non-array unions
 // Selection-object walkers use key remapping to drop keys whose value is
 // undefined: hoisting a selection with `satisfies` widens the array to a
 // union whose object members grow synthetic `?: undefined` siblings, and
 // walking those as real selections would collapse the result to never.
+// They also drop `readonly` (`-readonly`): selections may be readonly
+// (`as const`), and the result keys would inherit it.
 // `FieldSelection[FieldIndex] extends infer Sel` re-binds the element to a
 // naked type parameter so widened (non-tuple) selections distribute over
 // their element union instead of falling through to never.
 export type InferUnionFieldValue<
   UnionSchema extends { __type: "Union"; __primitiveFields: any },
-  FieldSelection extends any[],
+  FieldSelection extends readonly any[],
 > = UnionToIntersection<
   {
     [FieldIndex in keyof FieldSelection]: FieldSelection[FieldIndex] extends infer Sel
@@ -1847,9 +1897,11 @@ export type InferUnionFieldValue<
           : never
         : Sel extends Record<string, any>
           ? {
-              [UnionKey in keyof Sel as Sel[UnionKey] extends undefined ? never : UnionKey]: UnionKey extends keyof UnionSchema
+              -readonly [UnionKey in keyof Sel as Sel[UnionKey] extends undefined ? never : UnionKey]: UnionKey extends CustomTypeFieldKeys<UnionSchema>
+                ? InferCustomTypeValue<UnionSchema[UnionKey & keyof UnionSchema], CustomTypeFieldMap<UnionSchema>[UnionKey & keyof CustomTypeFieldMap<UnionSchema>], Sel[UnionKey]>
+                : UnionKey extends keyof UnionSchema
                 ? NonNullable<UnionSchema[UnionKey]> extends { __array: true; __type: "TypedMap"; __primitiveFields: infer TypedMapFields }
-                  ? Sel[UnionKey] extends any[]
+                  ? Sel[UnionKey] extends readonly any[]
                     ? Array<
                         UnionToIntersection<
                           {
@@ -1863,7 +1915,7 @@ export type InferUnionFieldValue<
                       > | null
                     : never
                   : NonNullable<UnionSchema[UnionKey]> extends { __type: "TypedMap"; __primitiveFields: infer TypedMapFields }
-                    ? Sel[UnionKey] extends any[]
+                    ? Sel[UnionKey] extends readonly any[]
                       ? UnionToIntersection<
                           {
                             [FieldIdx in keyof Sel[UnionKey]]: Sel[UnionKey][FieldIdx] extends TypedMapFields
@@ -1886,14 +1938,14 @@ export type InferUnionFieldValue<
 
 export type HasComplexFields<T extends TypedSchema> = keyof Omit<
   T,
-  "__primitiveFields" | "__type" | T["__primitiveFields"]
+  "__primitiveFields" | "__type" | "__customTypeFields" | T["__primitiveFields"]
 > extends never
   ? false
   : true;
 
 export type ComplexFieldKeys<T extends TypedSchema> = keyof Omit<
   T,
-  "__primitiveFields" | "__type" | T["__primitiveFields"]
+  "__primitiveFields" | "__type" | "__customTypeFields" | T["__primitiveFields"]
 >;
 
 export type LeafFieldSelection<T extends TypedSchema> = T["__primitiveFields"];
@@ -1911,7 +1963,7 @@ export type RelationshipQueryEnvelope<
   F extends boolean = true,
   S extends boolean = true,
 > = {
-  fields: UnifiedFieldSelection<Dest, F, S>[];
+  fields: readonly UnifiedFieldSelection<Dest, F, S>[];
 } & (F extends true
   ? Meta extends { __filterInput: infer FI }
     ? { filter?: FI }
@@ -1941,9 +1993,9 @@ export type ComplexFieldSelection<
     ? NonNullable<Resource> extends TypedSchema
       ? T[K] extends { __array: true }
         ?
-            | UnifiedFieldSelection<NonNullable<Resource>, F, S>[]
+            | readonly UnifiedFieldSelection<NonNullable<Resource>, F, S>[]
             | RelationshipQueryEnvelope<T[K], NonNullable<Resource>, F, S>
-        : UnifiedFieldSelection<NonNullable<Resource>, F, S>[]
+        : readonly UnifiedFieldSelection<NonNullable<Resource>, F, S>[]
       : never
     : T[K] extends {
           __type: "ComplexCalculation";
@@ -1953,46 +2005,56 @@ export type ComplexFieldSelection<
         ? NonNullable<ReturnType> extends TypedSchema
           ? {
               args: Args;
-              fields: UnifiedFieldSelection<NonNullable<ReturnType>, F, S>[];
+              fields: readonly UnifiedFieldSelection<NonNullable<ReturnType>, F, S>[];
             }
-          : { args: Args }
+          : T[K] extends { __subFields: infer SubFields }
+            ? { args: Args; fields?: ReadonlyArray<keyof SubFields & string> }
+            : { args: Args }
         : NonNullable<ReturnType> extends TypedSchema
-          ? { fields: UnifiedFieldSelection<NonNullable<ReturnType>, F, S>[] }
+          ? { fields: readonly UnifiedFieldSelection<NonNullable<ReturnType>, F, S>[] }
           : never
       : T[K] extends { __type: "TypedMap" }
         ? NonNullable<T[K]> extends TypedSchema
-          ? UnifiedFieldSelection<NonNullable<T[K]>, F, S>[]
+          ? readonly UnifiedFieldSelection<NonNullable<T[K]>, F, S>[]
           : never
         : T[K] extends { __type: "Union"; __primitiveFields: infer PrimitiveFields }
           ? T[K] extends { __array: true }
-            ? (PrimitiveFields | {
-                [UnionKey in keyof Omit<T[K], "__type" | "__primitiveFields" | "__array">]?: NonNullable<T[K][UnionKey]> extends { __type: "TypedMap"; __primitiveFields: any }
-                  ? NonNullable<T[K][UnionKey]>["__primitiveFields"][]
-                  : NonNullable<T[K][UnionKey]> extends TypedSchema
-                    ? UnifiedFieldSelection<NonNullable<T[K][UnionKey]>, F, S>[]
-                    : never;
+            ? readonly (PrimitiveFields | {
+                [UnionKey in keyof Omit<T[K], "__type" | "__primitiveFields" | "__customTypeFields" | "__array">]?: UnionKey extends CustomTypeFieldKeys<T[K]>
+                  ? readonly CustomTypeSubfield<T[K], UnionKey>[]
+                  : NonNullable<T[K][UnionKey]> extends { __type: "TypedMap"; __primitiveFields: any }
+                    ? readonly NonNullable<T[K][UnionKey]>["__primitiveFields"][]
+                    : NonNullable<T[K][UnionKey]> extends TypedSchema
+                      ? readonly UnifiedFieldSelection<NonNullable<T[K][UnionKey]>, F, S>[]
+                      : never;
               })[]
-            : (PrimitiveFields | {
-                [UnionKey in keyof Omit<T[K], "__type" | "__primitiveFields">]?: NonNullable<T[K][UnionKey]> extends { __type: "TypedMap"; __primitiveFields: any }
-                  ? NonNullable<T[K][UnionKey]>["__primitiveFields"][]
-                  : NonNullable<T[K][UnionKey]> extends TypedSchema
-                    ? UnifiedFieldSelection<NonNullable<T[K][UnionKey]>, F, S>[]
-                    : never;
+            : readonly (PrimitiveFields | {
+                [UnionKey in keyof Omit<T[K], "__type" | "__primitiveFields" | "__customTypeFields">]?: UnionKey extends CustomTypeFieldKeys<T[K]>
+                  ? readonly CustomTypeSubfield<T[K], UnionKey>[]
+                  : NonNullable<T[K][UnionKey]> extends { __type: "TypedMap"; __primitiveFields: any }
+                    ? readonly NonNullable<T[K][UnionKey]>["__primitiveFields"][]
+                    : NonNullable<T[K][UnionKey]> extends TypedSchema
+                      ? readonly UnifiedFieldSelection<NonNullable<T[K][UnionKey]>, F, S>[]
+                      : never;
               })[]
             : NonNullable<T[K]> extends TypedSchema
-              ? UnifiedFieldSelection<NonNullable<T[K]>, F, S>[]
+              ? readonly UnifiedFieldSelection<NonNullable<T[K]>, F, S>[]
               : never;
 };
 
-// Main type: Use explicit base case detection to prevent infinite recursion
+// Main type: Use explicit base case detection to prevent infinite recursion.
+// Keys of custom types with declared fields may share one selection object
+// with complex keys (`{ price: ["amount"], offers: ["id"] }`).
 export type UnifiedFieldSelection<
   T extends TypedSchema,
   F extends boolean = true,
   S extends boolean = true,
 > =
   HasComplexFields<T> extends false
-    ? LeafFieldSelection<T> // Base case: only primitives, no recursion
-    : LeafFieldSelection<T> | ComplexFieldSelection<T, F, S>; // Recursive case
+    ? LeafFieldSelection<T> | CustomTypeFieldSelection<T> // Base case: only primitives, no recursion
+    : LeafFieldSelection<T> | ([CustomTypeFieldKeys<T>] extends [never]
+        ? ComplexFieldSelection<T, F, S>
+        : ComplexFieldSelection<T, F, S> & CustomTypeFieldSelection<T>); // Recursive case
 
 // Infers the result value of one selected member inside a TypedMap:
 // Relationship-wrapped members (embedded resources) recurse through the
@@ -2003,7 +2065,7 @@ export type InferTypedMapMemberValue<M, Selection> = M extends {
   __resource: infer Resource;
 }
   ? NonNullable<Resource> extends TypedSchema
-    ? Selection extends UnifiedFieldSelection<NonNullable<Resource>>[] | undefined
+    ? Selection extends readonly UnifiedFieldSelection<NonNullable<Resource>>[] | undefined
       ? M extends { __array: true }
         ? null extends Resource
           ? Array<InferResult<NonNullable<Resource>, Selection>> | null
@@ -2014,7 +2076,7 @@ export type InferTypedMapMemberValue<M, Selection> = M extends {
       : never
     : never
   : NonNullable<M> extends TypedSchema
-    ? Selection extends UnifiedFieldSelection<NonNullable<M>>[] | undefined
+    ? Selection extends readonly UnifiedFieldSelection<NonNullable<M>>[] | undefined
       ? null extends M
         ? InferResult<NonNullable<M>, Selection> | null
         : InferResult<NonNullable<M>, Selection>
@@ -2030,14 +2092,16 @@ export type InferFieldValue<
     : never
   : Field extends Record<string, any>
     ? {
-        [K in keyof Field as Field[K] extends undefined ? never : K]: K extends keyof T
+        -readonly [K in keyof Field as Field[K] extends undefined ? never : K]: K extends CustomTypeFieldKeys<T>
+          ? InferCustomTypeValue<T[K & keyof T], CustomTypeFieldMap<T>[K & keyof CustomTypeFieldMap<T>], Field[K]>
+          : K extends keyof T
           ? T[K] extends {
               __type: "Relationship";
               __resource: infer Resource;
             }
             ? NonNullable<Resource> extends TypedSchema
               ? Field[K] extends { fields: infer NestedFields }
-                ? NestedFields extends UnifiedFieldSelection<NonNullable<Resource>>[]
+                ? NestedFields extends readonly UnifiedFieldSelection<NonNullable<Resource>>[]
                   ? Field[K] extends { page: infer Page }
                     ? T[K] extends { __pagination: infer P extends string }
                       ? NestedPageResult<NonNullable<Resource>, NestedFields, P, Page>
@@ -2062,10 +2126,14 @@ export type InferFieldValue<
               ? null extends ReturnType
                 ? InferResult<NonNullable<ReturnType>, Field[K]["fields"]> | null
                 : InferResult<NonNullable<ReturnType>, Field[K]["fields"]>
-              : ReturnType
+              : T[K] extends { __subFields: infer SubFields }
+                ? Field[K] extends { fields: infer CalcFields }
+                  ? InferCustomTypeResult<ReturnType, SubFields, CalcFields>
+                  : ReturnType
+                : ReturnType
             : NonNullable<T[K]> extends { __type: "TypedMap"; __primitiveFields: infer TypedMapFields }
               ? NonNullable<T[K]> extends { __array: true }
-                ? Field[K] extends any[]
+                ? Field[K] extends readonly any[]
                   ? null extends T[K]
                     ? Array<
                         UnionToIntersection<
@@ -2077,8 +2145,8 @@ export type InferFieldValue<
                                   : never
                                 : E extends Record<string, any>
                                   ? {
-                                      [NestedKey in keyof E as E[NestedKey] extends undefined ? never : NestedKey]: NestedKey extends keyof NonNullable<T[K]>
-                                          ? InferTypedMapMemberValue<NonNullable<T[K]>[NestedKey], E[NestedKey]>
+                                      -readonly [NestedKey in keyof E as E[NestedKey] extends undefined ? never : NestedKey]: NestedKey extends keyof NonNullable<T[K]>
+                                          ? InferTypedMapEntry<NonNullable<T[K]>, NestedKey, E[NestedKey]>
                                         : never;
                                     }
                                   : E extends keyof NonNullable<T[K]>
@@ -2098,8 +2166,8 @@ export type InferFieldValue<
                                   : never
                                 : E extends Record<string, any>
                                   ? {
-                                      [NestedKey in keyof E as E[NestedKey] extends undefined ? never : NestedKey]: NestedKey extends keyof NonNullable<T[K]>
-                                          ? InferTypedMapMemberValue<NonNullable<T[K]>[NestedKey], E[NestedKey]>
+                                      -readonly [NestedKey in keyof E as E[NestedKey] extends undefined ? never : NestedKey]: NestedKey extends keyof NonNullable<T[K]>
+                                          ? InferTypedMapEntry<NonNullable<T[K]>, NestedKey, E[NestedKey]>
                                         : never;
                                     }
                                   : E extends keyof NonNullable<T[K]>
@@ -2110,7 +2178,7 @@ export type InferFieldValue<
                         >
                       >
                   : never
-                : Field[K] extends any[]
+                : Field[K] extends readonly any[]
                   ? null extends T[K]
                     ? UnionToIntersection<
                         {
@@ -2121,8 +2189,8 @@ export type InferFieldValue<
                                 : never
                               : E extends Record<string, any>
                                 ? {
-                                    [NestedKey in keyof E as E[NestedKey] extends undefined ? never : NestedKey]: NestedKey extends keyof NonNullable<T[K]>
-                                        ? InferTypedMapMemberValue<NonNullable<T[K]>[NestedKey], E[NestedKey]>
+                                    -readonly [NestedKey in keyof E as E[NestedKey] extends undefined ? never : NestedKey]: NestedKey extends keyof NonNullable<T[K]>
+                                        ? InferTypedMapEntry<NonNullable<T[K]>, NestedKey, E[NestedKey]>
                                       : never;
                                   }
                                 : E extends keyof NonNullable<T[K]>
@@ -2140,8 +2208,8 @@ export type InferFieldValue<
                                 : never
                               : E extends Record<string, any>
                                 ? {
-                                    [NestedKey in keyof E as E[NestedKey] extends undefined ? never : NestedKey]: NestedKey extends keyof NonNullable<T[K]>
-                                        ? InferTypedMapMemberValue<NonNullable<T[K]>[NestedKey], E[NestedKey]>
+                                    -readonly [NestedKey in keyof E as E[NestedKey] extends undefined ? never : NestedKey]: NestedKey extends keyof NonNullable<T[K]>
+                                        ? InferTypedMapEntry<NonNullable<T[K]>, NestedKey, E[NestedKey]>
                                       : never;
                                   }
                                 : E extends keyof NonNullable<T[K]>
@@ -2153,12 +2221,12 @@ export type InferFieldValue<
                   : never
               : T[K] extends { __type: "Union"; __primitiveFields: any }
                 ? T[K] extends { __array: true }
-                  ? Field[K] extends any[]
+                  ? Field[K] extends readonly any[]
                     ? null extends T[K]
                       ? Array<InferUnionFieldValue<T[K], Field[K]>> | null
                       : Array<InferUnionFieldValue<T[K], Field[K]>>
                     : never
-                  : Field[K] extends any[]
+                  : Field[K] extends readonly any[]
                     ? null extends T[K]
                       ? InferUnionFieldValue<T[K], Field[K]> | null
                       : InferUnionFieldValue<T[K], Field[K]>
@@ -2174,12 +2242,12 @@ export type InferFieldValue<
 
 export type InferResult<
   T extends TypedSchema,
-  SelectedFields extends UnifiedFieldSelection<T>[] | undefined,
+  SelectedFields extends readonly UnifiedFieldSelection<T>[] | undefined,
 > = SelectedFields extends undefined
   ? {}
-  : SelectedFields extends []
+  : SelectedFields extends readonly never[]
   ? {}
-  : SelectedFields extends UnifiedFieldSelection<T>[]
+  : SelectedFields extends readonly UnifiedFieldSelection<T>[]
   ? UnionToIntersection<
       {
         [K in keyof SelectedFields]: InferFieldValue<T, SelectedFields[K]>;
@@ -2240,7 +2308,7 @@ export type ConditionalPaginatedResultMixed<
 // Nested relationship pagination results — shaped identically to the
 // top-level page payloads, but generic over the destination schema.
 export type NestedOffsetPageResult<R extends TypedSchema, Fields> = {
-  results: Fields extends UnifiedFieldSelection<R>[] ? Array<InferResult<R, Fields>> : never;
+  results: Fields extends readonly UnifiedFieldSelection<R>[] ? Array<InferResult<R, Fields>> : never;
   hasMore: boolean;
   limit: number;
   offset: number;
@@ -2249,7 +2317,7 @@ export type NestedOffsetPageResult<R extends TypedSchema, Fields> = {
 };
 
 export type NestedKeysetPageResult<R extends TypedSchema, Fields> = {
-  results: Fields extends UnifiedFieldSelection<R>[] ? Array<InferResult<R, Fields>> : never;
+  results: Fields extends readonly UnifiedFieldSelection<R>[] ? Array<InferResult<R, Fields>> : never;
   hasMore: boolean;
   limit: number;
   after: string | null;
