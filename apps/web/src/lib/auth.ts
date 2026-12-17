@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 export type AuthField =
+  | "current_password"
   | "display_name"
   | "email"
   | "password"

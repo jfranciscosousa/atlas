@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { profileQueryOptions } from "../hooks/use-profile";
 import { usePageTitle } from "../hooks/use-page-title";
 import { ProfileForm } from "../components/profile-form";
+import { PasswordCard } from "../components/password-form";
 import { PageHeader } from "../components/page-header";
 
 export const Route = createFileRoute("/_authenticated/profile")({
@@ -25,11 +26,12 @@ function Profile() {
           { label: "Profile" },
         ]}
         title="Your profile"
-        description="Choose your name and profile photo."
+        description="Choose your name and profile photo, and change your password."
       />
       <div className="rounded-2xl border bg-card p-6 shadow-xs sm:p-8">
         <ProfileForm key={user.id} userId={user.id} />
       </div>
+      <PasswordCard />
     </div>
   );
 }

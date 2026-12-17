@@ -253,7 +253,7 @@ defmodule Atlas.Accounts.User do
   end
 
   policies do
-    policy action([:read, :get_profile, :update_profile]) do
+    policy action([:read, :get_profile, :update_profile, :change_password]) do
       forbid_unless actor_present()
       authorize_if expr(id == ^actor(:id))
     end

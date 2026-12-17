@@ -100,6 +100,7 @@ defmodule AtlasWeb.Router do
     get "/api/session", SessionController, :show
     get "/api/claims/:token", ClaimController, :show
     delete "/api/session", SessionController, :delete
+    post "/api/password", PasswordController, :update
     post "/rpc/run", AshTypescriptRpcController, :run
     post "/rpc/validate", AshTypescriptRpcController, :validate
 
