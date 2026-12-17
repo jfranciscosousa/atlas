@@ -1,5 +1,5 @@
 # Build context: the repository root.
-ARG NODE_IMAGE=node:26.15.0-slim
+ARG NODE_IMAGE=node:26.15.1-slim
 ARG NGINX_IMAGE=nginx:1.30.9-alpine
 
 FROM ${NODE_IMAGE} AS build

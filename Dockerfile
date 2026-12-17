@@ -1,6 +1,6 @@
 # Build context: repository root. Dockerfile.dockerignore takes precedence over
 # .dockerignore for this image; the standalone API/web Dockerfiles are unchanged.
-ARG NODE_IMAGE=node:26.15.0-slim
+ARG NODE_IMAGE=node:26.15.1-slim
 ARG BUILDER_IMAGE=hexpm/elixir:1.20.5-erlang-29.2-debian-trixie-20261123-slim
 ARG RUNTIME_IMAGE=debian:trixie-slim
 
