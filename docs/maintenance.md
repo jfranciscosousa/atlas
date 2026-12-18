@@ -49,9 +49,9 @@ are disabled (HTTP 403). `mix deps.audit` is unavailable.
 
 - `assent` `0.2.13` (critical, [GHSA-9fr5-g44g-9526](https://github.com/advisories/GHSA-9fr5-g44g-9526)):
   Ash Authentication `4.15.4` requires Assent below `0.3.0`; the fix is in `0.3.2`.
-  The dependency ships in the API, but Atlas does not configure Apple sign-in.
-  Recheck when Ash Authentication allows Assent `0.3.2` or later. Decide whether
-  to accept the residual risk before deploying.
+  The dependency ships in the API, but Atlas does not use Apple sign-in, so the
+  advisory is not reachable. The owner accepted this on 2026-12-18. Recheck when
+  Ash Authentication allows Assent `0.3.2` or later, and when Atlas adds Apple sign-in.
 
 ## Verification on 2026-12-18
 
