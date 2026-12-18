@@ -7,14 +7,14 @@ ARG RUNTIME_IMAGE=debian:trixie-slim
 FROM ${NODE_IMAGE} AS frontend
 
 ENV HUSKY=0
-RUN npm install --global pnpm@12.29.0
+RUN npm install --global pnpm@12.30.1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
 COPY packages/api-client/package.json packages/api-client/
 COPY scripts/check-package-manager.cjs scripts/
 # Fail rather than silently build with a pnpm different from the repository pin.
-RUN node -e 'if (require("./package.json").packageManager !== "pnpm@12.29.0") process.exit(1)' \
+RUN node -e 'if (require("./package.json").packageManager !== "pnpm@12.30.1") process.exit(1)' \
   && pnpm install --frozen-lockfile --filter @atlas/web...
 COPY apps/web apps/web
 COPY packages/api-client packages/api-client
