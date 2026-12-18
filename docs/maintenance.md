@@ -10,7 +10,7 @@ path. If Docker is unavailable, report container builds as unverified.
 
 ## Workarounds and prereleases
 
-Last checked 2026-12-17.
+Last checked 2026-12-18.
 
 - The root and API Dockerfiles use `curl` to pre-seed the `y_ex` and `vix` NIF
   caches before `mix deps.compile`. This bypasses Erlang's HTTP client rejecting
@@ -25,8 +25,12 @@ Last checked 2026-12-17.
   `@jridgewell/gen-mapping`. Recheck when the parent packages accept stable releases.
 - Hold `ash_typescript` at exactly `0.19.4` in `apps/api/mix.exs`. Version `0.20.1`
   adds `ash_rpc` and fails codegen: "returns an undeclared custom type,
-  Atlas.RichText.Document". Fix: declare the type in the manifest `custom_types`,
-  then move to `0.20.x`.
+  Atlas.RichText.Document". A `scalar` entry in the manifest `custom_types` does not
+  fix it: the type has `storage_type :map`, so 0.20 treats it as map-like and needs
+  declared fields, but its value is a block array. Fix: give the type a storage type
+  that matches its value, or a field model that 0.20 accepts. Then move to `0.20.x`
+  and remove `type_mapping_overrides` and `input_field_formatter` from
+  `config/config.exs`. Retested 2026-12-18.
 - Hold `bcrypt_elixir` at `3.3.2`. Version `4.0.0` conflicts with the `~> 3.0`
   requirement of `ash_authentication` and `ash_authentication_phoenix`.
 - `pnpm-workspace.yaml` overrides `typed-rest-client` to `3.1.3` (Stryker requests
@@ -40,7 +44,7 @@ Last checked 2026-12-17.
 
 ## Open audit findings
 
-Last checked 2026-12-17. pnpm: no findings. Hex: one finding. Dependabot alerts
+Last checked 2026-12-18. pnpm: no findings. Hex: one finding. Dependabot alerts
 are disabled (HTTP 403). `mix deps.audit` is unavailable.
 
 - `assent` `0.2.13` (critical, [GHSA-9fr5-g44g-9526](https://github.com/advisories/GHSA-9fr5-g44g-9526)):
@@ -49,15 +53,16 @@ are disabled (HTTP 403). `mix deps.audit` is unavailable.
   Recheck when Ash Authentication allows Assent `0.3.2` or later. Decide whether
   to accept the residual risk before deploying.
 
-## Verification on 2026-12-17
+## Verification on 2026-12-18
 
-The update moved Node to `26.15.1` (fixes the critical `JSON.parse()` memory
-corruption, CVE-2026-143945, in all earlier 26.x releases) and pnpm to `12.29.0`.
-Erlang `29.2`, Elixir `1.20.5`, and PostgreSQL `18.7` are current. No migrations
-or host settings changed. The `mise` global config outside this repository must
-also use Node `26.15.1`.
+The update moved pnpm to `12.30.1` and updated `@tanstack/react-query` and
+`lucide-react`. Node `26.15.1`, Erlang `29.2`, Elixir `1.20.5`, and PostgreSQL
+`18.7` are current for their majors. PostgreSQL 19.0 exists; a major move needs a
+data migration plan. CI actions are at the latest majors. No migrations or host
+settings changed. The `mise` global config outside this repository must also use
+Node `26.15.1`.
 
-- Passed: frozen pnpm and locked Hex installs, `pnpm run precommit`, 157 web tests,
-  41 tooling tests, 676 API tests, 26 packaging tests (need `umask 022`), Stryker dry run.
+- Passed: frozen pnpm install, `pnpm run precommit`, 157 web tests.
 - Unverified: container builds and Coolify settings. Docker is unavailable.
-- Not run: mutation tests and hosted CI. No browser E2E suite exists.
+- Not run locally: API tests, mutation tests. Hosted CI covers the API tests.
+  No browser E2E suite exists.
