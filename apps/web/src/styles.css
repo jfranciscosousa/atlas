@@ -165,7 +165,7 @@
 /* The editor sits on a card, so it must not paint its own background in either theme.
    The root selector outranks BlockNote's own dark-scheme rule. */
 :root .bn-container[data-color-scheme] {
-  --bn-colors-editor-background: transparent;
+  --bn-editor-background: transparent;
 }
 
 /* While the editor resolves an image reference, hide the broken image and its file name. */
