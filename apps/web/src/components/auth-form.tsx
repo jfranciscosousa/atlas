@@ -304,7 +304,7 @@ export function AuthForm(props: AuthFormProps) {
               onCheckedChange={checked => setRememberMe(checked)}
             />
             <FieldLabel htmlFor="remember_me">
-              Keep me signed in for 30 days
+              Keep me signed in for one year
             </FieldLabel>
           </Field>
         )}

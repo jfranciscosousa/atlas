@@ -27,7 +27,7 @@ defmodule Atlas.Accounts.User do
       enabled? true
       token_resource Atlas.Accounts.Token
       signing_secret Atlas.Secrets
-      # A session lasts one day. "Remember me" restores it for 30 days (see the strategy below).
+      # A session lasts one day. "Remember me" can restore it after it expires.
       token_lifetime {1, :days}
       store_all_tokens? true
       require_token_presence_for_authentication? true
@@ -49,7 +49,7 @@ defmodule Atlas.Accounts.User do
       end
 
       remember_me :remember_me do
-        token_lifetime {30, :days}
+        token_lifetime {365, :days}
       end
     end
   end
