@@ -383,14 +383,18 @@ defmodule AtlasWeb.AuthControllerTest do
       refute Map.get(signed_in.resp_cookies, "remember_me", %{max_age: 0}).max_age > 0
     end
 
-    test "remember me keeps the person signed in for 30 days", %{conn: conn} do
+    test "remember me keeps the person signed in for one year", %{conn: conn} do
+      lifetime = 365 * @day
+      earliest_expiry = System.system_time(:second) + lifetime
       signed_in = sign_in(conn, remember_me: true)
+      latest_expiry = System.system_time(:second) + lifetime
       id = json_response(signed_in, 200)["user"]["id"]
 
-      assert %{max_age: max_age, http_only: true, same_site: "Lax"} =
+      assert %{max_age: ^lifetime, value: token, http_only: true, same_site: "Lax"} =
                signed_in.resp_cookies["remember_me"]
 
-      assert max_age == 30 * @day
+      assert {:ok, %{"exp" => expiry}} = AshAuthentication.Jwt.peek(token)
+      assert expiry in earliest_expiry..latest_expiry
 
       expired =
         signed_in |> recycle() |> delete_req_cookie("_atlas_key") |> get(~p"/api/session")
