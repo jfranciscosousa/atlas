@@ -38,6 +38,8 @@ These rules apply to the Phoenix/Ash backend. Shared rules are in the root `AGEN
   change with `mix test <paths>`. See "Checks" in the root `AGENTS.md`. CI runs the full suite.
 - For focused failures, run `mix test <path>` or `mix test --failed`.
 - Do not run `mix deps.clean --all` without a specific reason.
+- Give each test file its own email domain, such as `gm@note-rpc.example.com`. Two async tests that
+  insert the same email wait for each other in PostgreSQL.
 - Start test processes with `start_supervised!/1` so tests clean them up.
 - Do not synchronize tests with `Process.sleep/1` or `Process.alive?/1`.
   Monitor termination and assert the `:DOWN` message, or use `:sys.get_state/1`
