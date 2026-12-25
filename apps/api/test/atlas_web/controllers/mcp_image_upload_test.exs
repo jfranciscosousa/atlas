@@ -10,7 +10,7 @@ defmodule AtlasWeb.McpImageUploadTest do
   alias Atlas.Repo
 
   setup %{conn: conn} do
-    gm_conn = register(conn, "image-gm@example.com")
+    gm_conn = register(conn, "image-gm@mcp-image-upload.example.com")
 
     gm =
       Ash.get!(Atlas.Accounts.User, json_response(gm_conn, 200)["user"]["id"], authorize?: false)

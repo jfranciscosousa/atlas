@@ -24,10 +24,10 @@ defmodule AtlasWeb.RichTextChannelTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    ann = register(conn, "ann@example.com")
-    bob = register(conn, "bob@example.com")
-    outsider = register(conn, "out@example.com")
+    gm = register(conn, "gm@rich-text-channel.example.com")
+    ann = register(conn, "ann@rich-text-channel.example.com")
+    bob = register(conn, "bob@rich-text-channel.example.com")
+    outsider = register(conn, "out@rich-text-channel.example.com")
 
     assert %{"data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -253,7 +253,13 @@ defmodule AtlasWeb.RichTextChannelTest do
         }
       ]
 
-      save_section!(Atlas.Content.Note, ctx.note_id, :body, doc, "ann@example.com")
+      save_section!(
+        Atlas.Content.Note,
+        ctx.note_id,
+        :body,
+        doc,
+        "ann@rich-text-channel.example.com"
+      )
 
       {_, _socket, client} = open(ctx.ann, note_ref(ctx))
 
@@ -271,7 +277,7 @@ defmodule AtlasWeb.RichTextChannelTest do
         ctx.note_id,
         :body,
         [paragraph("Saved elsewhere.")],
-        "ann@example.com"
+        "ann@rich-text-channel.example.com"
       )
 
       # The old editor is told to start over. Its next frame never reaches the new document.
@@ -342,7 +348,7 @@ defmodule AtlasWeb.RichTextChannelTest do
 
     test "a character's description is written by its player and the GM, read by every member",
          ctx do
-      ref = player_description_ref(ctx, "ann@example.com")
+      ref = player_description_ref(ctx, "ann@rich-text-channel.example.com")
 
       assert {:ok, %{canWrite: true}, _} = join(ctx.ann, ref)
       assert {:ok, %{canWrite: false}, _} = join(ctx.bob, ref)
@@ -353,7 +359,7 @@ defmodule AtlasWeb.RichTextChannelTest do
     test "a character's secret notes are open to the GM alone", ctx do
       ref =
         String.replace(
-          player_description_ref(ctx, "ann@example.com"),
+          player_description_ref(ctx, "ann@rich-text-channel.example.com"),
           "description",
           "secret_notes"
         )
@@ -370,7 +376,7 @@ defmodule AtlasWeb.RichTextChannelTest do
         ctx.note_id,
         :body,
         [paragraph("x", "an id with spaces")],
-        "ann@example.com"
+        "ann@rich-text-channel.example.com"
       )
 
       assert {:error, %{reason: "unavailable"}} = join(ctx.ann, note_ref(ctx))
@@ -444,7 +450,7 @@ defmodule AtlasWeb.RichTextChannelTest do
     end
 
     test "another player cannot write a character's description", ctx do
-      ref = player_description_ref(ctx, "ann@example.com")
+      ref = player_description_ref(ctx, "ann@rich-text-channel.example.com")
       {%{canWrite: false}, socket, doc} = open(ctx.bob, ref)
       send_update(socket, type(doc, "Not mine to write."))
       assert_push "rejected", %{reason: "forbidden"}
@@ -621,9 +627,9 @@ defmodule AtlasWeb.RichTextChannelTest do
   describe "presence and cursors" do
     setup ctx do
       for {email, name} <- [
-            {"gm@example.com", "GM"},
-            {"ann@example.com", "Ann"},
-            {"bob@example.com", "Bob"}
+            {"gm@rich-text-channel.example.com", "GM"},
+            {"ann@rich-text-channel.example.com", "Ann"},
+            {"bob@rich-text-channel.example.com", "Bob"}
           ],
           do: rename!(email, name)
 
@@ -680,7 +686,11 @@ defmodule AtlasWeb.RichTextChannelTest do
       awareness_entries()
 
       forged = %{
-        "user" => %{"name" => "Admin", "color" => "#000000", "email" => "root@example.com"},
+        "user" => %{
+          "name" => "Admin",
+          "color" => "#000000",
+          "email" => "root@rich-text-channel.example.com"
+        },
         "name" => "Admin",
         "color" => "#000000"
       }

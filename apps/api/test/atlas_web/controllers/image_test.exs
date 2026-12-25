@@ -7,9 +7,9 @@ defmodule AtlasWeb.ImageTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    player = register(conn, "ann@example.com")
-    outsider = register(conn, "outsider@example.com")
+    gm = register(conn, "gm@image.example.com")
+    player = register(conn, "ann@image.example.com")
+    outsider = register(conn, "outsider@image.example.com")
 
     %{"data" => %{"id" => campaign}} =
       rpc(gm, "create_campaign", %{input: %{name: "Keep"}, fields: ["id"]})
@@ -109,7 +109,7 @@ defmodule AtlasWeb.ImageTest do
     ]
 
     for {resource, id, section} <- saves do
-      save = &Atlas.Fixtures.save_section(resource, id, section, &1, "gm@example.com")
+      save = &Atlas.Fixtures.save_section(resource, id, section, &1, "gm@image.example.com")
 
       assert {:error, %Ash.Error.Invalid{}} = save.([image_block(missing)])
       assert {:ok, _} = save.([paragraph("x"), image_block(image)])

@@ -6,9 +6,9 @@ defmodule AtlasWeb.SessionDraftLogRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    ann = register(conn, "ann@example.com")
-    outsider = register(conn, "out@example.com")
+    gm = register(conn, "gm@session-draft-log-rpc.example.com")
+    ann = register(conn, "ann@session-draft-log-rpc.example.com")
+    outsider = register(conn, "out@session-draft-log-rpc.example.com")
 
     assert %{"data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -35,7 +35,7 @@ defmodule AtlasWeb.SessionDraftLogRpcTest do
   test "the GM gets a draft built from the log and the player logs, never the prep", ctx do
     alias Atlas.Campaigns.{PlayerLog, Session}
 
-    gm = Atlas.Fixtures.user_by_email("gm@example.com")
+    gm = Atlas.Fixtures.user_by_email("gm@session-draft-log-rpc.example.com")
     Atlas.Fixtures.save_section!(Session, ctx.session_id, :log, [paragraph("GM saw a door.")], gm)
 
     Atlas.Fixtures.save_section!(
@@ -57,7 +57,7 @@ defmodule AtlasWeb.SessionDraftLogRpcTest do
       log_id,
       :body,
       [paragraph("Ann opened it.")],
-      "ann@example.com"
+      "ann@session-draft-log-rpc.example.com"
     )
 
     assert %{
@@ -83,7 +83,7 @@ defmodule AtlasWeb.SessionDraftLogRpcTest do
       ctx.session_id,
       :log,
       [paragraph("CONFLICT")],
-      Atlas.Fixtures.user_by_email("gm@example.com")
+      Atlas.Fixtures.user_by_email("gm@session-draft-log-rpc.example.com")
     )
 
     assert %{"data" => %{"draft" => draft, "conflicts" => ["Ann and the GM disagree."]}} =
@@ -98,7 +98,7 @@ defmodule AtlasWeb.SessionDraftLogRpcTest do
       ctx.session_id,
       :log,
       [paragraph("NO KEY")],
-      Atlas.Fixtures.user_by_email("gm@example.com")
+      Atlas.Fixtures.user_by_email("gm@session-draft-log-rpc.example.com")
     )
 
     assert %{"success" => false, "errors" => [%{"message" => message}]} =
@@ -113,7 +113,7 @@ defmodule AtlasWeb.SessionDraftLogRpcTest do
       ctx.session_id,
       :log,
       [paragraph("GM saw a door.")],
-      Atlas.Fixtures.user_by_email("gm@example.com")
+      Atlas.Fixtures.user_by_email("gm@session-draft-log-rpc.example.com")
     )
 
     for who <- [ctx.ann, ctx.outsider] do

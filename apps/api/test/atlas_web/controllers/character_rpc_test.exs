@@ -6,9 +6,9 @@ defmodule AtlasWeb.CharacterRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    player = register(conn, "player@example.com")
-    stranger = register(conn, "stranger@example.com")
+    gm = register(conn, "gm@character-rpc.example.com")
+    player = register(conn, "player@character-rpc.example.com")
+    stranger = register(conn, "stranger@character-rpc.example.com")
 
     assert %{"success" => true, "data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -75,8 +75,8 @@ defmodule AtlasWeb.CharacterRpcTest do
       )
     end
 
-    assert {:error, %Ash.Error.Forbidden{}} = save.("player@example.com")
-    assert {:ok, _} = save.("gm@example.com")
+    assert {:error, %Ash.Error.Forbidden{}} = save.("player@character-rpc.example.com")
+    assert {:ok, _} = save.("gm@character-rpc.example.com")
 
     assert %{"success" => true, "data" => [_]} =
              rpc(ctx.player, "list_characters", %{
@@ -201,7 +201,7 @@ defmodule AtlasWeb.CharacterRpcTest do
   end
 
   test "every member reads a character's description; its player and the GM write it", ctx do
-    other = register(ctx.conn, "other@example.com")
+    other = register(ctx.conn, "other@character-rpc.example.com")
     assert %{"data" => %{"token" => token}} = invite(ctx)
     assert %{"success" => true, "data" => %{"id" => ann_id}} = join(ctx.player, token)
     assert %{"success" => true} = join(other, token)
@@ -216,10 +216,10 @@ defmodule AtlasWeb.CharacterRpcTest do
       )
     end
 
-    assert {:error, %Ash.Error.Forbidden{}} = save.("other@example.com", ann_id)
-    assert {:error, %Ash.Error.Forbidden{}} = save.("stranger@example.com", ann_id)
-    assert {:ok, %{description_revision: 1}} = save.("gm@example.com", ann_id)
-    assert {:ok, %{description_revision: 2}} = save.("player@example.com", ann_id)
+    assert {:error, %Ash.Error.Forbidden{}} = save.("other@character-rpc.example.com", ann_id)
+    assert {:error, %Ash.Error.Forbidden{}} = save.("stranger@character-rpc.example.com", ann_id)
+    assert {:ok, %{description_revision: 1}} = save.("gm@character-rpc.example.com", ann_id)
+    assert {:ok, %{description_revision: 2}} = save.("player@character-rpc.example.com", ann_id)
 
     for {reader, mine} <- [{ctx.gm, false}, {ctx.player, true}, {other, false}] do
       assert %{
@@ -253,9 +253,9 @@ defmodule AtlasWeb.CharacterRpcTest do
       )
     end
 
-    assert {:error, %Ash.Error.Forbidden{}} = save.("player@example.com")
-    assert {:error, %Ash.Error.Forbidden{}} = save.("stranger@example.com")
-    assert {:ok, %{secret_notes_revision: 1}} = save.("gm@example.com")
+    assert {:error, %Ash.Error.Forbidden{}} = save.("player@character-rpc.example.com")
+    assert {:error, %Ash.Error.Forbidden{}} = save.("stranger@character-rpc.example.com")
+    assert {:ok, %{secret_notes_revision: 1}} = save.("gm@character-rpc.example.com")
 
     fields = ["id", "secretNotesJson", "secretNotesRevision"]
 
@@ -392,7 +392,7 @@ defmodule AtlasWeb.CharacterRpcTest do
                  ctx.character_id,
                  :description,
                  [paragraph("Lost at sea")],
-                 "player@example.com"
+                 "player@character-rpc.example.com"
                )
 
       assert %{"success" => true} = set_status(ctx.gm, ctx.character_id, "dead")
@@ -413,7 +413,7 @@ defmodule AtlasWeb.CharacterRpcTest do
                  ctx.character_id,
                  :description,
                  [paragraph("Found again")],
-                 "player@example.com"
+                 "player@character-rpc.example.com"
                )
     end
   end

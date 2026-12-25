@@ -16,8 +16,8 @@ defmodule AtlasWeb.CheckpointRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    outsider = register(conn, "outsider@example.com")
+    gm = register(conn, "gm@checkpoint-rpc.example.com")
+    outsider = register(conn, "outsider@checkpoint-rpc.example.com")
 
     assert %{"success" => true, "data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -28,13 +28,13 @@ defmodule AtlasWeb.CheckpointRpcTest do
                fields: ["token"]
              })
 
-    player = register(conn, "ann@example.com")
+    player = register(conn, "ann@checkpoint-rpc.example.com")
 
     assert %{"success" => true} =
              rpc(player, "join_campaign", %{input: %{token: invitation}, fields: ["id"]})
 
-    gm_user = Atlas.Fixtures.user_by_email("gm@example.com")
-    player_user = Atlas.Fixtures.user_by_email("ann@example.com")
+    gm_user = Atlas.Fixtures.user_by_email("gm@checkpoint-rpc.example.com")
+    player_user = Atlas.Fixtures.user_by_email("ann@checkpoint-rpc.example.com")
     session = Ash.create!(Atlas.Campaigns.Session, %{campaign_id: campaign_id}, actor: gm_user)
 
     {:ok,

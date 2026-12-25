@@ -13,8 +13,8 @@ defmodule AtlasWeb.PasswordControllerTest do
   } do
     browser = register_confirmed(conn)
     %{"user" => %{"id" => id}} = json_response(browser, 200)
-    other = sign_in(conn, "new@example.com", remember_me: false)
-    remembered = sign_in(conn, "new@example.com", remember_me: true)
+    other = sign_in(conn, "new@password-controller.example.com", remember_me: false)
+    remembered = sign_in(conn, "new@password-controller.example.com", remember_me: true)
     remembered_token = remembered.resp_cookies["remember_me"].value
 
     changed =
@@ -24,7 +24,10 @@ defmodule AtlasWeb.PasswordControllerTest do
         password_confirmation: @new_password
       )
 
-    assert %{"user" => %{"id" => ^id, "email" => "new@example.com"}, "csrfToken" => token} =
+    assert %{
+             "user" => %{"id" => ^id, "email" => "new@password-controller.example.com"},
+             "csrfToken" => token
+           } =
              json_response(changed, 200)
 
     assert is_binary(token)
@@ -49,15 +52,21 @@ defmodule AtlasWeb.PasswordControllerTest do
     assert %{"user" => nil} = json_response(replayed_remembered, 200)
 
     assert %{"error" => "Incorrect email or password"} =
-             sign_in(conn, "new@example.com", password: @password, status: 401)
+             sign_in(conn, "new@password-controller.example.com",
+               password: @password,
+               status: 401
+             )
 
     assert %{"user" => %{"id" => ^id}} =
-             json_response(sign_in(conn, "new@example.com", password: @new_password), 200)
+             json_response(
+               sign_in(conn, "new@password-controller.example.com", password: @new_password),
+               200
+             )
   end
 
   test "keeps the remembered browser that changes the password signed in", %{conn: conn} do
     register_confirmed(conn)
-    browser = sign_in(conn, "new@example.com", remember_me: true)
+    browser = sign_in(conn, "new@password-controller.example.com", remember_me: true)
     assert browser.resp_cookies["remember_me"].value != ""
 
     changed =
@@ -95,7 +104,7 @@ defmodule AtlasWeb.PasswordControllerTest do
   } do
     browser = register_confirmed(conn)
     %{"user" => %{"id" => id}} = json_response(browser, 200)
-    other = sign_in(conn, "new@example.com", remember_me: false)
+    other = sign_in(conn, "new@password-controller.example.com", remember_me: false)
 
     wrong =
       password_request(browser,
@@ -120,10 +129,16 @@ defmodule AtlasWeb.PasswordControllerTest do
              other |> recycle() |> get(~p"/api/session") |> json_response(200)
 
     assert %{"user" => %{"id" => ^id}} =
-             json_response(sign_in(conn, "new@example.com", password: @password), 200)
+             json_response(
+               sign_in(conn, "new@password-controller.example.com", password: @password),
+               200
+             )
 
     assert %{"error" => "Incorrect email or password"} =
-             sign_in(conn, "new@example.com", password: @new_password, status: 401)
+             sign_in(conn, "new@password-controller.example.com",
+               password: @new_password,
+               status: 401
+             )
   end
 
   test "validates the new password and confirmation", %{conn: conn} do
@@ -157,13 +172,16 @@ defmodule AtlasWeb.PasswordControllerTest do
     end
 
     assert %{"user" => _} =
-             json_response(sign_in(conn, "new@example.com", password: @password), 200)
+             json_response(
+               sign_in(conn, "new@password-controller.example.com", password: @password),
+               200
+             )
   end
 
   test "changes only the signed-in account and ignores client identity fields", %{conn: conn} do
     browser = register_confirmed(conn)
     %{"user" => %{"id" => id}} = json_response(browser, 200)
-    other = register_confirmed(conn, "other@example.com")
+    other = register_confirmed(conn, "other@password-controller.example.com")
     %{"user" => %{"id" => other_id}} = json_response(other, 200)
 
     changed =
@@ -172,17 +190,20 @@ defmodule AtlasWeb.PasswordControllerTest do
         "password" => @new_password,
         "password_confirmation" => @new_password,
         "id" => other_id,
-        "email" => "other@example.com"
+        "email" => "other@password-controller.example.com"
       })
 
-    assert %{"user" => %{"id" => ^id, "email" => "new@example.com"}} =
+    assert %{"user" => %{"id" => ^id, "email" => "new@password-controller.example.com"}} =
              json_response(changed, 200)
 
     assert %{"user" => %{"id" => ^other_id}} =
-             json_response(sign_in(conn, "other@example.com", password: @password), 200)
+             json_response(
+               sign_in(conn, "other@password-controller.example.com", password: @password),
+               200
+             )
 
-    actor = Atlas.Fixtures.user_by_email("new@example.com")
-    other_user = Atlas.Fixtures.user_by_email("other@example.com")
+    actor = Atlas.Fixtures.user_by_email("new@password-controller.example.com")
+    other_user = Atlas.Fixtures.user_by_email("other@password-controller.example.com")
 
     assert {:error, _error} =
              Ash.update(
@@ -197,7 +218,10 @@ defmodule AtlasWeb.PasswordControllerTest do
              )
 
     assert %{"user" => %{"id" => ^other_id}} =
-             json_response(sign_in(conn, "other@example.com", password: @password), 200)
+             json_response(
+               sign_in(conn, "other@password-controller.example.com", password: @password),
+               200
+             )
   end
 
   test "requires authentication and CSRF protection", %{conn: conn} do
@@ -284,7 +308,7 @@ defmodule AtlasWeb.PasswordControllerTest do
     {session, json_response(session, 200)["csrfToken"]}
   end
 
-  defp register_confirmed(conn, email \\ "new@example.com") do
+  defp register_confirmed(conn, email \\ "new@password-controller.example.com") do
     response =
       post(conn, ~p"/auth/user/password/register",
         user: %{

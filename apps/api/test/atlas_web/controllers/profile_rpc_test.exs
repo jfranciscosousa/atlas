@@ -6,7 +6,7 @@ defmodule AtlasWeb.ProfileRpcTest do
             Base.encode64(<<137, "PNG\r\n", 26, 10, "test-image">>)
 
   test "users can read and update their profile and remove their avatar", %{conn: conn} do
-    user = register(conn, "owner@example.com")
+    user = register(conn, "owner@profile-rpc.example.com")
     id = json_response(user, 200)["user"]["id"]
 
     assert %{
@@ -34,8 +34,8 @@ defmodule AtlasWeb.ProfileRpcTest do
   end
 
   test "users cannot read or update another user's profile", %{conn: conn} do
-    owner = register(conn, "owner@example.com")
-    other = register(conn, "other@example.com")
+    owner = register(conn, "owner@profile-rpc.example.com")
+    other = register(conn, "other@profile-rpc.example.com")
     owner_id = json_response(owner, 200)["user"]["id"]
     other_id = json_response(other, 200)["user"]["id"]
 
@@ -54,7 +54,7 @@ defmodule AtlasWeb.ProfileRpcTest do
   end
 
   test "anonymous profile requests require authentication", %{conn: conn} do
-    user = register(conn, "owner@example.com")
+    user = register(conn, "owner@profile-rpc.example.com")
     id = json_response(user, 200)["user"]["id"]
 
     assert %{"error" => "Sign in to continue."} =
@@ -65,7 +65,7 @@ defmodule AtlasWeb.ProfileRpcTest do
   end
 
   test "profile updates require CSRF protection", %{conn: conn} do
-    user = register(conn, "owner@example.com")
+    user = register(conn, "owner@profile-rpc.example.com")
     id = json_response(user, 200)["user"]["id"]
 
     assert_raise Plug.CSRFProtection.InvalidCSRFTokenError, fn ->
@@ -81,7 +81,7 @@ defmodule AtlasWeb.ProfileRpcTest do
   end
 
   test "invalid names and avatars do not change the profile", %{conn: conn} do
-    user = register(conn, "owner@example.com")
+    user = register(conn, "owner@profile-rpc.example.com")
     id = json_response(user, 200)["user"]["id"]
 
     for input <- [
@@ -109,7 +109,7 @@ defmodule AtlasWeb.ProfileRpcTest do
   end
 
   test "JPEG and WebP avatars are accepted", %{conn: conn} do
-    user = register(conn, "owner@example.com")
+    user = register(conn, "owner@profile-rpc.example.com")
     id = json_response(user, 200)["user"]["id"]
 
     for {type, bytes} <- [
@@ -129,11 +129,11 @@ defmodule AtlasWeb.ProfileRpcTest do
 
   @tag capture_log: true
   test "profile updates cannot change account credentials or IDs", %{conn: conn} do
-    user = register(conn, "owner@example.com")
+    user = register(conn, "owner@profile-rpc.example.com")
     id = json_response(user, 200)["user"]["id"]
 
     for input <- [
-          %{email: "changed@example.com"},
+          %{email: "changed@profile-rpc.example.com"},
           %{id: Ecto.UUID.generate()},
           %{hashedPassword: "bad"}
         ] do
@@ -141,7 +141,7 @@ defmodule AtlasWeb.ProfileRpcTest do
                rpc(user, "update_profile", %{identity: id, input: input, fields: @fields})
     end
 
-    assert %{"data" => %{"id" => ^id, "email" => "owner@example.com"}} =
+    assert %{"data" => %{"id" => ^id, "email" => "owner@profile-rpc.example.com"}} =
              rpc(user, "get_profile", %{fields: @fields})
   end
 

@@ -130,7 +130,7 @@ defmodule AtlasWeb.McpOAuthTest do
   end
 
   test "denying redirects with access_denied and issues no code", %{conn: conn} do
-    signed_in = register(conn, "deny@example.com")
+    signed_in = register(conn, "deny@mcp-oauth.example.com")
     client_id = register_client(build_conn())
 
     %{"redirect_to" => url} =
@@ -144,8 +144,8 @@ defmodule AtlasWeb.McpOAuthTest do
   end
 
   test "the full flow gives access to the GM's campaigns and revoking ends it", %{conn: conn} do
-    {signed_in, _client_id, _code, tokens} = connect_client(conn, "gm@example.com")
-    gm = Fixtures.user_by_email("gm@example.com")
+    {signed_in, _client_id, _code, tokens} = connect_client(conn, "gm@mcp-oauth.example.com")
+    gm = Fixtures.user_by_email("gm@mcp-oauth.example.com")
     campaign = Fixtures.campaign(gm, "The Sunken Keep")
 
     session =
@@ -196,14 +196,14 @@ defmodule AtlasWeb.McpOAuthTest do
   end
 
   test "a code works once", %{conn: conn} do
-    {_signed_in, client_id, code, _tokens} = connect_client(conn, "once@example.com")
+    {_signed_in, client_id, code, _tokens} = connect_client(conn, "once@mcp-oauth.example.com")
 
     assert %{"error" => "invalid_grant"} =
              build_conn() |> exchange(client_id, code) |> json_response(400)
   end
 
   test "a wrong PKCE verifier or client fails the exchange", %{conn: conn} do
-    signed_in = register(conn, "pkce@example.com")
+    signed_in = register(conn, "pkce@mcp-oauth.example.com")
     client_id = register_client(build_conn())
     other_client = register_client(build_conn())
     params = authorize_params(client_id, %{"decision" => "approve"})
@@ -220,7 +220,7 @@ defmodule AtlasWeb.McpOAuthTest do
   end
 
   test "a refresh token rotates", %{conn: conn} do
-    {_signed_in, client_id, _code, tokens} = connect_client(conn, "refresh@example.com")
+    {_signed_in, client_id, _code, tokens} = connect_client(conn, "refresh@mcp-oauth.example.com")
 
     refresh = fn token ->
       post(build_conn(), "/oauth/token", %{
