@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [checks, 1, 2, 3, 4]
+        task: [checks, 1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: apps/api
@@ -76,6 +76,7 @@ jobs:
         with:
           elixir-version: "1.20.5"
           otp-version: "29.2"
+          version-type: strict
 
       - name: Restore Mix cache
         id: mix-cache
@@ -133,7 +134,7 @@ jobs:
         if: matrix.task != 'checks'
         env:
           MIX_TEST_PARTITION: ${{ matrix.task }}
-        run: mix test --partitions 4
+        run: mix test --partitions 6
 
   api:
     name: API
