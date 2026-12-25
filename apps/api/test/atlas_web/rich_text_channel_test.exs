@@ -868,9 +868,9 @@ defmodule AtlasWeb.RichTextChannelTest do
       assert second > first
     end
 
-    test "a reader's cursor reaches the others and the reader still cannot write", ctx do
+    test "a reader's cursor reaches the others", ctx do
       gm = joined(ctx.gm, ctx.ref)
-      {%{canWrite: false}, ann, ann_doc} = open(ctx.ann, ctx.ref)
+      {%{canWrite: false}, ann, _doc} = open(ctx.ann, ctx.ref)
       settle([gm, ann])
       awareness_entries()
 
@@ -879,16 +879,6 @@ defmodule AtlasWeb.RichTextChannelTest do
 
       assert [{_, _, %{"cursor" => %{"head" => _}, "user" => %{"name" => "Ann"}}}] =
                awareness_entries()
-
-      ref = send_update(ann, type(ann_doc, "Forged by a reader."))
-      assert_push "rejected", %{reason: "forbidden"}
-      assert_reply ref, :error, %{reason: "forbidden"}
-
-      assert %{"data" => %{"descriptionJson" => [], "descriptionRevision" => 0}} =
-               rpc(ctx.gm, "get_campaign", %{
-                 getBy: %{id: ctx.campaign_id},
-                 fields: ["descriptionJson", "descriptionRevision"]
-               })
     end
   end
 

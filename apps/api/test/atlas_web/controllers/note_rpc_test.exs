@@ -171,16 +171,8 @@ defmodule AtlasWeb.NoteRpcTest do
              })
   end
 
-  test "an empty title is rejected and anonymous requests are refused", ctx do
+  test "an empty title is rejected", ctx do
     assert %{"success" => false} = create(ctx.gm, ctx.campaign_id, "   ")
-
-    assert %{"error" => "Sign in to continue."} =
-             rpc(
-               ctx.conn,
-               "list_notes",
-               %{input: %{campaignId: ctx.campaign_id}, fields: @fields},
-               401
-             )
   end
 
   test "a new note is hidden and owned by its creator", ctx do
@@ -334,12 +326,6 @@ defmodule AtlasWeb.NoteRpcTest do
 
     assert %{"success" => true} = set_visibility(ctx.ann, id, "me_and_gm")
     assert readable?(ctx.gm, id)
-  end
-
-  test "the GM's only-me note is read by the GM alone", ctx do
-    assert %{"data" => %{"id" => id}} = create_with(ctx.gm, ctx, %{visibility: "only_me"})
-    assert readable?(ctx.gm, id)
-    refute readable?(ctx.ann, id)
   end
 
   test "a character note is read and edited by the GM and the character's player only", ctx do

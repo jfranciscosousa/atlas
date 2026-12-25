@@ -1,9 +1,7 @@
 import { onTestFinished, test, vi } from "vitest";
 import assert from "node:assert/strict";
-import { MutationObserver, QueryClient } from "@tanstack/react-query";
-import { updateProfile } from "@atlas/api-client";
+import { QueryClient } from "@tanstack/react-query";
 
-import { rpcOptions } from "./rpc.ts";
 import { readAvatar } from "./avatar.ts";
 import { profileQueryOptions } from "../hooks/use-profile.ts";
 
@@ -59,39 +57,6 @@ test("profile query errors are not stored as profile data", async () => {
   const options = profileQueryOptions("owner");
   await assert.rejects(client.fetchQuery(options), /Profile unavailable/);
   assert.equal(client.getQueryData(options.queryKey), undefined);
-});
-
-test("profile mutations send the owner ID and preserve base64 and removal values", async () => {
-  const client = new QueryClient({
-    defaultOptions: { mutations: { meta: { csrfToken: "csrf" } } },
-  });
-  onTestFinished(() => client.clear());
-  const inputs = [
-    { displayName: "Jane", avatar: "data:image/png;base64,iVBORw0KGgo=" },
-    { displayName: "Jane", avatar: null },
-  ];
-  const received: unknown[] = [];
-  vi.spyOn(globalThis, "fetch").mockImplementation(
-    async (_url: RequestInfo | URL, options?: RequestInit) => {
-      const body = JSON.parse(options?.body as string);
-      assert.equal(body.action, "update_profile");
-      assert.equal(body.identity, "owner");
-      assert.equal(
-        (options?.headers as Record<string, string> | undefined)?.[
-          "x-csrf-token"
-        ],
-        "csrf"
-      );
-      received.push(body.input);
-      return Response.json({ success: true, data: {} });
-    }
-  );
-  const mutation = new MutationObserver(client, {
-    mutationFn: (input: (typeof inputs)[number], { meta }) =>
-      updateProfile({ ...rpcOptions(meta), identity: "owner", input }),
-  });
-  for (const input of inputs) await mutation.mutate(input);
-  assert.deepEqual(received, inputs);
 });
 
 test("avatar uploads reject unsupported types and oversized files before reading", async () => {

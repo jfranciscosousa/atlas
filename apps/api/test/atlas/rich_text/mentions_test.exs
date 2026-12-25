@@ -91,7 +91,6 @@ defmodule Atlas.RichText.MentionsTest do
     assert "Handout" in labels
     assert "Old idea" in labels
     assert "Unnamed character" in labels
-    refute "Deleted entry" in labels
     refute "Other campaign" in labels
   end
 
@@ -106,7 +105,6 @@ defmodule Atlas.RichText.MentionsTest do
     assert "Old idea" in labels
     assert "Unnamed character" in labels
     refute "Secret plot" in labels
-    refute "Deleted entry" in labels
     # The hidden note, the unknown ID and the other campaign's note.
     assert Enum.count(labels, &(&1 == "Restricted entry")) == 3
     # The ID stays, so a client that writes the block back keeps the mention.

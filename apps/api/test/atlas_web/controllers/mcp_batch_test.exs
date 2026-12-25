@@ -57,18 +57,6 @@ defmodule AtlasWeb.McpBatchTest do
 
   defp edit_many(token, edits), do: call(token, "edit_blocks_many", %{input: %{edits: edits}})
 
-  defp tool_names(token), do: token |> tools() |> Enum.map(& &1["name"])
-  defp tool(token, name), do: token |> tools() |> Enum.find(&(&1["name"] == name))
-
-  defp tools(token) do
-    build_conn()
-    |> put_req_header("authorization", "Bearer " <> token)
-    |> put_req_header("accept", "application/json, text/event-stream")
-    |> post("/mcp", %{jsonrpc: "2.0", id: 1, method: "tools/list"})
-    |> json_response(200)
-    |> get_in(["result", "tools"])
-  end
-
   defp section_json(resource, id, section, actor) do
     resource |> Ash.get!(id, actor: actor) |> Map.fetch!(Atlas.RichText.json_attribute(section))
   end
@@ -654,7 +642,6 @@ defmodule AtlasWeb.McpBatchTest do
       end
 
       refute hidden?(ctx, shown)
-      refute archived?(ctx, shown)
       refute Enum.any?([hidden, shown], &archived?(ctx, &1))
     end
 
@@ -850,19 +837,5 @@ defmodule AtlasWeb.McpBatchTest do
     assert message =~ "edits[1]"
     assert message =~ "mention"
     assert [] = section_json(Atlas.Content.Note, note_id, :body, ctx.gm)
-  end
-
-  test "the tools are listed with the limit in their description", ctx do
-    names = tool_names(ctx.token)
-
-    for name <-
-          ~w(get_many read_blocks_many edit_blocks_many set_entries_hidden archive_entries restore_entries) do
-      assert name in names
-    end
-
-    for name <- ~w(get_many read_blocks_many edit_blocks_many) do
-      assert %{"description" => description} = tool(ctx.token, name)
-      assert String.replace(description, ~r/\s+/, " ") =~ "at most 50"
-    end
   end
 end

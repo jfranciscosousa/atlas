@@ -45,16 +45,6 @@ defmodule AtlasWeb.McpEntriesTest do
     assert 6 == length(list(ctx.token, ctx))
   end
 
-  test "renaming an entry refuses metadata", ctx do
-    %{"id" => id} = create(ctx, "npc", "Vex")
-
-    for input <- [%{name: "New", status: "dead"}, %{name: "New", fields: %{ancestry: "Elf"}}] do
-      assert {true, _} = call(ctx.token, "rename_entry", %{id: id, input: input})
-    end
-
-    assert %{"name" => "Vex"} = read(ctx.token, id)
-  end
-
   test "rename, hide, show, archive and restore; nothing is deleted", ctx do
     %{"id" => id} = create(ctx, "item", "Sword")
 

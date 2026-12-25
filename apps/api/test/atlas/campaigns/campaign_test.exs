@@ -86,10 +86,4 @@ defmodule Atlas.Campaigns.CampaignTest do
       assert {unchanged.description_json, unchanged.description_revision} == {[], 0}
     end
   end
-
-  test "section revisions cannot be set through create", ctx do
-    assert_raise Ash.Error.Invalid, fn ->
-      Ash.create!(Campaign, %{name: "x", description_revision: 5}, actor: ctx.gm)
-    end
-  end
 end

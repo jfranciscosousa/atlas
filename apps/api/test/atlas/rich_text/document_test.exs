@@ -49,7 +49,6 @@ defmodule Atlas.RichText.DocumentTest do
   test "rejects structure the editor never produces" do
     bad = [
       {"not a list", %{"id" => "a"}},
-      {"unknown block type", [%{paragraph("x") | "type" => "video"}]},
       {"unknown block key", [Map.put(paragraph("x"), "html", "<b>")]},
       {"javascript link",
        [

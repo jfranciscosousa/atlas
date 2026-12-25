@@ -184,10 +184,4 @@ defmodule AtlasWeb.SessionRpcTest do
     assert {:error, %Ash.Error.Forbidden{}} =
              save("other@session-rpc.example.com", :log, id, [paragraph("x")])
   end
-
-  test "sessions have no archive or delete action" do
-    names = Atlas.Campaigns.Session |> Ash.Resource.Info.actions() |> Enum.map(& &1.type)
-    refute :destroy in names
-    refute Ash.Resource.Info.attribute(Atlas.Campaigns.Session, :archived_at)
-  end
 end

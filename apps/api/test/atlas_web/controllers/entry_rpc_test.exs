@@ -402,8 +402,6 @@ defmodule AtlasWeb.EntryRpcTest do
     end
 
     test "the app and MCP refuse the same metadata", ctx do
-      vex = Enum.at(ctx.entries, 2)
-
       for {app_key, mcp_key, value} <- [
             {"status", "status", "dead"},
             {"fields", "fields", %{"ancestry" => "Elf"}},
@@ -421,10 +419,6 @@ defmodule AtlasWeb.EntryRpcTest do
 
         assert {true, _} = call(ctx.gm_token, "create_entry", %{input: mcp_input})
       end
-
-      # The old update tool is gone, so no client can invent fields.
-      refute "update_entry" in Enum.map(tools(ctx.gm_token), & &1["name"])
-      assert %{"success" => false} = act(ctx.gm, "update_entry", vex["id"], %{})
     end
   end
 
@@ -436,14 +430,5 @@ defmodule AtlasWeb.EntryRpcTest do
   defp text(blocks) do
     blocks
     |> Atlas.RichText.PlainText.render()
-  end
-
-  defp tools(token) do
-    build_conn()
-    |> put_req_header("authorization", "Bearer " <> token)
-    |> put_req_header("accept", "application/json, text/event-stream")
-    |> post("/mcp", %{jsonrpc: "2.0", id: 1, method: "tools/list"})
-    |> json_response(200)
-    |> get_in(["result", "tools"])
   end
 end

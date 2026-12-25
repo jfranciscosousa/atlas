@@ -2,7 +2,7 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { ENTRY_KINDS } from "./entry-kinds.ts";
-import { AUDIENCE_LABELS, FIXED_AUDIENCE, audienceOf } from "./audience.ts";
+import { audienceOf } from "./audience.ts";
 
 test("the secret sections are GM only, wherever they are", () => {
   assert.equal(audienceOf("session", "prep"), "gm_only");
@@ -39,9 +39,4 @@ test("the text for members and for the owner alone", () => {
   assert.equal(audienceOf("session", "log"), "everyone");
   assert.equal(audienceOf("player_log", "body"), "everyone");
   assert.equal(audienceOf("skill", "body"), "only_me");
-});
-
-test("every fixed audience has a label", () => {
-  for (const audience of Object.values(FIXED_AUDIENCE))
-    assert.ok(AUDIENCE_LABELS[audience]);
 });

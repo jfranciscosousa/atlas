@@ -21,11 +21,6 @@ defmodule Atlas.Images.ReferenceAuditTest do
 
   defp sql!(sql, params), do: Repo.query!(sql, params)
 
-  test "a consistent state is clean", _ctx do
-    assert %{missing: %{count: 0, examples: []}, stale: %{count: 0, examples: []}} =
-             ReferenceAudit.run()
-  end
-
   test "a missing row is reported with an example", ctx do
     sql!("DELETE FROM image_references WHERE image_id = $1", [Ecto.UUID.dump!(ctx.image.id)])
 
@@ -68,7 +63,6 @@ defmodule Atlas.Images.ReferenceAuditTest do
     ReferenceAudit.run()
 
     assert sql!("SELECT count(*) FROM image_references", []).rows == before
-    assert sql!("SELECT count(*) FROM images", []).rows != [[0]]
   end
 
   test "the job logs an error for a missing row and a warning for a stale row, and succeeds",

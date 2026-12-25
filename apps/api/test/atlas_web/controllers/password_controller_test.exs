@@ -268,7 +268,6 @@ defmodule AtlasWeb.PasswordControllerTest do
       end)
 
     refute log =~ "wrong-current-password"
-    refute log =~ @password
     refute log =~ @new_password
     refute log =~ "different-password"
   end

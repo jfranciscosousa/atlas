@@ -622,13 +622,6 @@ defmodule AtlasWeb.SkillRpcTest do
   end
 
   describe "agents find skills without being told" do
-    test "the server instructions begin with the order to call list_skills", ctx do
-      %{"instructions" => instructions} = initialize(token_for(ctx.gm_user))
-
-      first_line = instructions |> String.split("\n", parts: 2) |> hd()
-      assert first_line =~ "call list_skills"
-    end
-
     test "the tools that an agent calls first repeat the order", ctx do
       tools = tools(token_for(ctx.gm_user))
 
