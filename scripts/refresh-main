@@ -35,11 +35,13 @@ if ((warm)) && [[ -f $stamp && $(cat "$stamp") == "$head" && -d node_modules \
   && -d apps/api/deps && -d apps/api/_build/dev && -d apps/api/_build/test ]]; then
   exit 0
 fi
+# A failed repair of the same commit must not leave a valid stamp.
+((warm)) && rm -f "$stamp"
 
 # deps.loadpaths compiles only stale dependencies. deps.compile rebuilds every rebar dependency.
 pnpm install --frozen-lockfile --prefer-offline \
   && (cd apps/api && mix deps.get && mix deps.loadpaths && MIX_ENV=test mix deps.loadpaths) \
-  || { warn "main dependencies not refreshed"; exit 1; }
+  || { rm -f "$stamp"; warn "main dependencies not refreshed"; exit 1; }
 
 ((warm)) || exit 0
 
