@@ -66,10 +66,15 @@ jobs:
 
       - name: Start PostgreSQL while Mix prepares the build
         run: |
-          docker run --detach --name atlas-postgres \
-            --publish "127.0.0.1:$PGPORT:5432" \
-            --env POSTGRES_PASSWORD=postgres \
-            postgres:18.7-alpine > "$RUNNER_TEMP/postgres.log" 2>&1 &
+          image=postgres:18.7-alpine
+          # Docker Hub sometimes answers 502. Try the AWS mirror of the same image, then Docker Hub again.
+          for source in "$image" "public.ecr.aws/docker/library/$image" "$image"; do
+            docker run --detach --name atlas-postgres \
+              --publish "127.0.0.1:$PGPORT:5432" \
+              --env POSTGRES_PASSWORD=postgres \
+              "$source" && break
+            sleep 2
+          done > "$RUNNER_TEMP/postgres.log" 2>&1 &
 
       - uses: erlef/setup-beam@v1
         id: beam
