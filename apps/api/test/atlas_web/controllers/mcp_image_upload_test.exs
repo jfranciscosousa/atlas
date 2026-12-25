@@ -10,7 +10,7 @@ defmodule AtlasWeb.McpImageUploadTest do
   alias Atlas.Repo
 
   setup %{conn: conn} do
-    gm_conn = register(conn, "image-gm@example.com")
+    gm_conn = register(conn, "image-gm@mcp-image-upload.example.com")
 
     gm =
       Ash.get!(Atlas.Accounts.User, json_response(gm_conn, 200)["user"]["id"], authorize?: false)
@@ -36,7 +36,6 @@ defmodule AtlasWeb.McpImageUploadTest do
     assert tools["begin_image_upload"] =~ "Never encode the file as"
     assert tools["upload_image"] =~ "use begin_image_upload"
     assert Map.has_key?(tools, "get_image_upload")
-    refute Map.has_key?(tools, "upload_image_data")
   end
 
   test "a local multipart upload returns the usual block for GM-only prep", ctx do

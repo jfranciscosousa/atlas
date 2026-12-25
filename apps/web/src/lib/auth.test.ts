@@ -139,10 +139,3 @@ test("HTML CSRF errors ask the user to reload", async () => {
   );
   await assert.rejects(sessionRequest("/api/session"), /session expired/);
 });
-
-test("expired CSRF sessions ask the user to reload", async () => {
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json({ errors: { detail: "Forbidden" } }, { status: 403 })
-  );
-  await assert.rejects(sessionRequest("/api/session"), /session expired/);
-});

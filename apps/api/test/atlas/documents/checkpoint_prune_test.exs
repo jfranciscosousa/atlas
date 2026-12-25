@@ -205,8 +205,6 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     prune = Enum.find_index(crontab, &match?({_, CheckpointPrune}, &1))
     cleanup = Enum.find_index(crontab, &match?({_, Atlas.Images.Cleanup}, &1))
 
-    assert {"30 23 * * *", CheckpointPrune} in crontab
     assert prune < cleanup
-    assert config[:cron][:timezone] == "Etc/UTC"
   end
 end

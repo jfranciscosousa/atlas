@@ -5,10 +5,10 @@ defmodule AtlasWeb.ClaimRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    player = register(conn, "player@example.com")
-    member = register(conn, "member@example.com")
-    stranger = register(conn, "stranger@example.com")
+    gm = register(conn, "gm@claim-rpc.example.com")
+    player = register(conn, "player@claim-rpc.example.com")
+    member = register(conn, "member@claim-rpc.example.com")
+    stranger = register(conn, "stranger@claim-rpc.example.com")
 
     assert %{"success" => true, "data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})

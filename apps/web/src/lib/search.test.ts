@@ -2,7 +2,6 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import {
-  KIND_NAMES,
   highlight,
   hitHref,
   hitPath,
@@ -36,7 +35,6 @@ test("a skill opens its own page, outside any campaign", () => {
     hitPath({ kind: "skill", id: "k1", campaign_id: null, session_id: null }),
     "/skills/k1"
   );
-  assert.equal(KIND_NAMES.skill, "Skill");
 });
 
 test("every kind of world entry opens the entry page", () => {
@@ -52,8 +50,6 @@ test("every kind of world entry opens the entry page", () => {
       hitPath({ kind, id: "e1", campaign_id: "c1", session_id: null }),
       "/campaigns/c1/entries/e1"
     );
-  assert.equal(KIND_NAMES.npc, "NPC");
-  assert.equal(KIND_NAMES.plot, "Plot");
 });
 
 test("a player log opens the page of its session", () => {

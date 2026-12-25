@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { onTestFinished, test, vi } from "vitest";
 import assert from "node:assert/strict";
 
 import { formatPlayedOn, sessionLabel } from "./session.ts";
@@ -13,6 +13,9 @@ test("a session label shows the number and the title when there is one", () => {
 
 test("a played date keeps its day in every time zone", () => {
   assert.equal(formatPlayedOn(null), null);
-  const text = formatPlayedOn("2026-10-20")!;
-  assert.match(text, /20/);
+  // UTC midnight is still the day before here.
+  vi.stubEnv("TZ", "America/Los_Angeles");
+  onTestFinished(() => void vi.unstubAllEnvs());
+  assert.equal(new Date("2026-10-07").getDate(), 6);
+  assert.match(formatPlayedOn("2026-10-07")!, /\b0?7\b/);
 });

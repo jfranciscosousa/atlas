@@ -10,8 +10,8 @@ defmodule Atlas.Search.ProjectionTest do
   alias Atlas.Search.Projection
 
   setup do
-    gm = user("projection-gm-#{Ecto.UUID.generate()}@example.com")
-    player = user("projection-player-#{Ecto.UUID.generate()}@example.com")
+    gm = user("projection-gm-#{Ecto.UUID.generate()}@projection.example.com")
+    player = user("projection-player-#{Ecto.UUID.generate()}@projection.example.com")
     campaign = campaign(gm)
     invitation = Ash.create!(Invitation, %{campaign_id: campaign.id}, actor: gm)
     character = Ash.create!(Character, %{token: invitation.token}, action: :join, actor: player)
@@ -269,7 +269,7 @@ defmodule Atlas.Search.ProjectionTest do
   end
 
   test "a character claim changes note and mention access without reindexing", ctx do
-    claimant = user("projection-claimant-#{Ecto.UUID.generate()}@example.com")
+    claimant = user("projection-claimant-#{Ecto.UUID.generate()}@projection.example.com")
 
     character =
       Ash.create!(Character, %{campaign_id: ctx.campaign.id, player_label: "Future player"},

@@ -8,10 +8,10 @@ defmodule AtlasWeb.PlayerLogRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    ann = register(conn, "ann@example.com")
-    bob = register(conn, "bob@example.com")
-    outsider = register(conn, "out@example.com")
+    gm = register(conn, "gm@player-log-rpc.example.com")
+    ann = register(conn, "ann@player-log-rpc.example.com")
+    bob = register(conn, "bob@player-log-rpc.example.com")
+    outsider = register(conn, "out@player-log-rpc.example.com")
 
     assert %{"data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -48,7 +48,7 @@ defmodule AtlasWeb.PlayerLogRpcTest do
     assert %{"success" => true, "data" => %{"id" => bob_log}} = create(ctx.bob, ctx.session_id)
 
     assert {:ok, %{body_revision: 1}} =
-             save("ann@example.com", ann_log, [paragraph("Ann saw a ghost.")])
+             save("ann@player-log-rpc.example.com", ann_log, [paragraph("Ann saw a ghost.")])
 
     for reader <- [ctx.gm, ctx.ann, ctx.bob] do
       assert %{"success" => true, "data" => [%{"id" => ^ann_log}, %{"id" => ^bob_log}] = logs} =
@@ -74,14 +74,14 @@ defmodule AtlasWeb.PlayerLogRpcTest do
   test "only the author and the GM write a log, and a stale revision is rejected", ctx do
     assert %{"data" => %{"id" => id}} = create(ctx.ann, ctx.session_id)
 
-    for other <- ["bob@example.com", "out@example.com"],
+    for other <- ["bob@player-log-rpc.example.com", "out@player-log-rpc.example.com"],
         do: assert({:error, %Ash.Error.Forbidden{}} = save(other, id, [paragraph("Mine now.")]))
 
-    assert {:ok, _} = save("ann@example.com", id, [paragraph("one")])
-    assert {:ok, _} = save("gm@example.com", id, [paragraph("GM fixes a name.")])
+    assert {:ok, _} = save("ann@player-log-rpc.example.com", id, [paragraph("one")])
+    assert {:ok, _} = save("gm@player-log-rpc.example.com", id, [paragraph("GM fixes a name.")])
 
     assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{} | _]}} =
-             save("ann@example.com", id, [paragraph("two")], revision: 0)
+             save("ann@player-log-rpc.example.com", id, [paragraph("two")], revision: 0)
   end
 
   test "the GM and outsiders cannot start a log; outsiders read nothing", ctx do

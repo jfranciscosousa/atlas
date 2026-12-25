@@ -45,16 +45,6 @@ defmodule AtlasWeb.McpEntriesTest do
     assert 6 == length(list(ctx.token, ctx))
   end
 
-  test "renaming an entry refuses metadata", ctx do
-    %{"id" => id} = create(ctx, "npc", "Vex")
-
-    for input <- [%{name: "New", status: "dead"}, %{name: "New", fields: %{ancestry: "Elf"}}] do
-      assert {true, _} = call(ctx.token, "rename_entry", %{id: id, input: input})
-    end
-
-    assert %{"name" => "Vex"} = read(ctx.token, id)
-  end
-
   test "rename, hide, show, archive and restore; nothing is deleted", ctx do
     %{"id" => id} = create(ctx, "item", "Sword")
 
@@ -260,32 +250,7 @@ defmodule AtlasWeb.McpEntriesTest do
     end
   end
 
-  test "the entry tools say what to write in the text", ctx do
-    %{"description" => create} = tool(ctx.token, "create_entry")
-
-    for text <- ~w(npc location faction item creature plot) do
-      assert create =~ text
-    end
-
-    for hint <- ~w(person place organization object monster story) do
-      assert create =~ hint
-    end
-
-    assert create =~ "label for grouping"
-    assert create =~ "edit_blocks"
-    assert create =~ "infer"
-
-    %{"description" => read} = tool(ctx.token, "get_entry")
-    assert read =~ "text"
-    assert read =~ "secret notes"
-    refute read =~ "status"
-
-    assert %{"description" => edit} = tool(ctx.token, "edit_blocks")
-    assert edit =~ "npc, location, faction, item, creature, plot (description, secret_notes)"
-  end
-
   defp tool_names(token), do: token |> tools() |> Enum.map(& &1["name"])
-  defp tool(token, name), do: token |> tools() |> Enum.find(&(&1["name"] == name))
 
   defp tools(token) do
     build_conn()

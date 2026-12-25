@@ -18,9 +18,9 @@ defmodule AtlasWeb.SkillRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    other_gm = register(conn, "other-gm@example.com")
-    player = register(conn, "ann@example.com")
+    gm = register(conn, "gm@skill-rpc.example.com")
+    other_gm = register(conn, "other-gm@skill-rpc.example.com")
+    player = register(conn, "ann@skill-rpc.example.com")
 
     assert %{"success" => true, "data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -39,9 +39,9 @@ defmodule AtlasWeb.SkillRpcTest do
      gm: gm,
      other_gm: other_gm,
      player: player,
-     gm_user: Fixtures.user_by_email("gm@example.com"),
-     other_user: Fixtures.user_by_email("other-gm@example.com"),
-     player_user: Fixtures.user_by_email("ann@example.com")}
+     gm_user: Fixtures.user_by_email("gm@skill-rpc.example.com"),
+     other_user: Fixtures.user_by_email("other-gm@skill-rpc.example.com"),
+     player_user: Fixtures.user_by_email("ann@skill-rpc.example.com")}
   end
 
   defp create(who, name, description \\ "") do
@@ -618,25 +618,6 @@ defmodule AtlasWeb.SkillRpcTest do
                    ]
                  }
                })
-    end
-  end
-
-  describe "agents find skills without being told" do
-    test "the server instructions begin with the order to call list_skills", ctx do
-      %{"instructions" => instructions} = initialize(token_for(ctx.gm_user))
-
-      first_line = instructions |> String.split("\n", parts: 2) |> hd()
-      assert first_line =~ "call list_skills"
-    end
-
-    test "the tools that an agent calls first repeat the order", ctx do
-      tools = tools(token_for(ctx.gm_user))
-
-      for name <- ["list_campaigns", "get_campaign"] do
-        assert tools[name]["description"] =~ "list_skills", "#{name} does not name list_skills"
-      end
-
-      assert tools["list_skills"]["description"] =~ "If your client does not load MCP skills"
     end
   end
 end

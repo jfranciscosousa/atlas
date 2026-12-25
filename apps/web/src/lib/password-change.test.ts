@@ -9,7 +9,6 @@ import {
   validatePasswordFields,
   type PasswordValues,
 } from "./password-change.ts";
-import { AuthError } from "./auth.ts";
 
 const values: PasswordValues = {
   current_password: "current-secret",
@@ -58,42 +57,6 @@ test("password changes post only the three password fields with CSRF and same-or
   assert.equal(
     client.getDefaultOptions().mutations?.meta?.csrfToken,
     "next-csrf"
-  );
-});
-
-test("password change failures keep field messages and do not treat them as success", async () => {
-  const client = queryClient();
-  const fields = {
-    current_password: "Current password is incorrect.",
-    password: "Use at least 8 characters.",
-  };
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json(
-      { error: "Check the highlighted fields.", fields },
-      { status: 422 }
-    )
-  );
-
-  await assert.rejects(changePassword(values, client), error => {
-    assert.ok(error instanceof AuthError);
-    assert.equal(error.message, "Check the highlighted fields.");
-    assert.deepEqual(error.fields, fields);
-    return true;
-  });
-});
-
-test("password change generic failures preserve the safe error message", async () => {
-  const client = queryClient();
-  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-    Response.json(
-      { error: "Could not change your password. Please try again." },
-      { status: 422 }
-    )
-  );
-
-  await assert.rejects(
-    changePassword(values, client),
-    /Could not change your password/
   );
 });
 

@@ -10,9 +10,9 @@ defmodule AtlasWeb.CampaignRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    other = register(conn, "other@example.com")
-    other_gm = register(conn, "other-gm@example.com")
+    gm = register(conn, "gm@campaign-rpc.example.com")
+    other = register(conn, "other@campaign-rpc.example.com")
+    other_gm = register(conn, "other-gm@campaign-rpc.example.com")
 
     assert %{"success" => true} =
              rpc(other_gm, "create_campaign", %{input: %{name: "Elsewhere"}, fields: @fields})
@@ -40,7 +40,10 @@ defmodule AtlasWeb.CampaignRpcTest do
   end
 
   test "non-members and GMs of other campaigns cannot read or save", ctx do
-    for {who, email} <- [{ctx.other, "other@example.com"}, {ctx.other_gm, "other-gm@example.com"}] do
+    for {who, email} <- [
+          {ctx.other, "other@campaign-rpc.example.com"},
+          {ctx.other_gm, "other-gm@campaign-rpc.example.com"}
+        ] do
       assert %{"success" => false, "errors" => [%{"type" => "not_found"} | _]} =
                rpc(who, "get_campaign", %{getBy: %{id: ctx.id}, fields: @fields})
 

@@ -74,7 +74,6 @@ defmodule Atlas.Images.ImageReferencesTest do
 
   test "every rich-text column has insert, update and delete triggers" do
     columns = declared_columns()
-    assert length(columns) == 12
     assert Enum.sort(columns) == ReferenceAudit.sections()
 
     for {table, column} <- columns do

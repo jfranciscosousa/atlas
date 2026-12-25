@@ -8,7 +8,7 @@ defmodule AtlasWeb.SessionNoteTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
+    gm = register(conn, "gm@session-note.example.com")
 
     assert %{"success" => true, "data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -16,12 +16,12 @@ defmodule AtlasWeb.SessionNoteTest do
     assert %{"success" => true, "data" => %{"token" => token}} =
              rpc(gm, "create_invitation", %{input: %{campaignId: campaign_id}, fields: ["token"]})
 
-    ann = register(conn, "ann@example.com")
+    ann = register(conn, "ann@session-note.example.com")
 
     assert %{"success" => true} =
              rpc(ann, "join_campaign", %{input: %{token: token}, fields: ["id"]})
 
-    other = register(conn, "other@example.com")
+    other = register(conn, "other@session-note.example.com")
     session_id = create_session(gm, campaign_id)
 
     {:ok, gm: gm, ann: ann, other: other, campaign_id: campaign_id, session_id: session_id}
@@ -192,12 +192,12 @@ defmodule AtlasWeb.SessionNoteTest do
       gm =
         Atlas.Accounts.User
         |> Ash.read!(authorize?: false)
-        |> Enum.find(&(to_string(&1.email) == "gm@example.com"))
+        |> Enum.find(&(to_string(&1.email) == "gm@session-note.example.com"))
 
       ann =
         Atlas.Accounts.User
         |> Ash.read!(authorize?: false)
-        |> Enum.find(&(to_string(&1.email) == "ann@example.com"))
+        |> Enum.find(&(to_string(&1.email) == "ann@session-note.example.com"))
 
       {:ok,
        Map.merge(ctx, %{

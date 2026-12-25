@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [checks, 1, 2, 3, 4]
+        task: [checks, 1, 2, 3, 4, 5, 6]
     defaults:
       run:
         working-directory: apps/api
@@ -66,16 +66,22 @@ jobs:
 
       - name: Start PostgreSQL while Mix prepares the build
         run: |
-          docker run --detach --name atlas-postgres \
-            --publish "127.0.0.1:$PGPORT:5432" \
-            --env POSTGRES_PASSWORD=postgres \
-            postgres:18.7-alpine > "$RUNNER_TEMP/postgres.log" 2>&1 &
+          image=postgres:18.7-alpine
+          # Docker Hub sometimes answers 502. Try the AWS mirror of the same image, then Docker Hub again.
+          for source in "$image" "public.ecr.aws/docker/library/$image" "$image"; do
+            docker run --detach --name atlas-postgres \
+              --publish "127.0.0.1:$PGPORT:5432" \
+              --env POSTGRES_PASSWORD=postgres \
+              "$source" && break
+            sleep 2
+          done > "$RUNNER_TEMP/postgres.log" 2>&1 &
 
       - uses: erlef/setup-beam@v1
         id: beam
         with:
           elixir-version: "1.20.5"
           otp-version: "29.2"
+          version-type: strict
 
       - name: Restore Mix cache
         id: mix-cache
@@ -133,7 +139,7 @@ jobs:
         if: matrix.task != 'checks'
         env:
           MIX_TEST_PARTITION: ${{ matrix.task }}
-        run: mix test --partitions 4
+        run: mix test --partitions 6
 
   api:
     name: API

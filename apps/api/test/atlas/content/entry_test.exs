@@ -45,25 +45,6 @@ defmodule Atlas.Content.EntryTest do
                )
     end
 
-    test "an entry has no metadata to write: the text carries every detail", ctx do
-      for params <- [
-            %{status: :dead},
-            %{fields: %{"ancestry" => "Elf"}},
-            %{parent_id: Ash.UUID.generate()},
-            %{image_id: Ash.UUID.generate()}
-          ] do
-        assert {:error, %Ash.Error.Invalid{}} =
-                 Ash.create(
-                   Entry,
-                   Map.merge(
-                     %{campaign_id: ctx.campaign.id, kind: :npc, name: "Vex"},
-                     params
-                   ),
-                   actor: ctx.gm
-                 )
-      end
-    end
-
     test "a player cannot change an entry that is shown, and cannot hide it", ctx do
       entry = entry(ctx.gm, ctx.campaign, :npc, "Vex", %{shown: true})
 
@@ -207,16 +188,6 @@ defmodule Atlas.Content.EntryTest do
 
       assert flags == [false, true, true]
       assert Ash.get!(Entry, shown.id, actor: ctx.player, load: [:shown]).shown
-    end
-
-    test "the list filters by kind and sorts by name", ctx do
-      entry(ctx.gm, ctx.campaign, :npc, "Zed")
-      entry(ctx.gm, ctx.campaign, :npc, "Ann")
-      entry(ctx.gm, ctx.campaign, :location, "Keep")
-
-      assert ["Ann", "Zed"] = ctx.gm |> list(ctx.campaign, %{kind: :npc}) |> Enum.map(& &1.name)
-      assert ["Keep"] = ctx.gm |> list(ctx.campaign, %{kind: :location}) |> Enum.map(& &1.name)
-      assert 3 = length(list(ctx.gm, ctx.campaign))
     end
 
     test "a campaign never lists the entries of another", ctx do

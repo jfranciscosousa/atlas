@@ -21,13 +21,13 @@ defmodule AtlasWeb.AuthControllerTest do
     refute get_session(registered, :user_token)
     assert is_binary(email_token("Confirm your email address", "confirm_new_user"))
 
-    user = Atlas.Fixtures.user_by_email("new@example.com")
+    user = Atlas.Fixtures.user_by_email("new@auth-controller.example.com")
     assert user.display_name == "New User"
     assert is_nil(user.confirmed_at)
 
     unconfirmed =
       post(conn, ~p"/auth/user/password/sign_in",
-        user: %{email: "new@example.com", password: @password}
+        user: %{email: "new@auth-controller.example.com", password: @password}
       )
 
     assert %{"error" => "Confirm your email address to sign in." <> _} =
@@ -37,7 +37,7 @@ defmodule AtlasWeb.AuthControllerTest do
 
     wrong_password =
       post(conn, ~p"/auth/user/password/sign_in",
-        user: %{email: "new@example.com", password: "wrong-password"}
+        user: %{email: "new@auth-controller.example.com", password: "wrong-password"}
       )
 
     assert %{"error" => "Incorrect email or password"} = json_response(wrong_password, 401)
@@ -46,7 +46,9 @@ defmodule AtlasWeb.AuthControllerTest do
   test "a password reset confirms the email", %{conn: conn} do
     assert register(conn).status == 200
 
-    assert post(conn, ~p"/auth/user/password/reset_request", user: %{email: "new@example.com"}).status ==
+    assert post(conn, ~p"/auth/user/password/reset_request",
+             user: %{email: "new@auth-controller.example.com"}
+           ).status ==
              200
 
     token = email_token("Reset your password", "password-reset")
@@ -64,16 +66,20 @@ defmodule AtlasWeb.AuthControllerTest do
 
     signed_in =
       post(conn, ~p"/auth/user/password/sign_in",
-        user: %{email: "new@example.com", password: "replacement-password"}
+        user: %{email: "new@auth-controller.example.com", password: "replacement-password"}
       )
 
-    assert %{"user" => %{"email" => "new@example.com"}} = json_response(signed_in, 200)
+    assert %{"user" => %{"email" => "new@auth-controller.example.com"}} =
+             json_response(signed_in, 200)
   end
 
   test "session persistence, logout, and password login", %{conn: conn} do
     registered = register_confirmed(conn)
 
-    assert %{"user" => %{"id" => id, "email" => "new@example.com"}, "csrfToken" => _} =
+    assert %{
+             "user" => %{"id" => id, "email" => "new@auth-controller.example.com"},
+             "csrfToken" => _
+           } =
              json_response(registered, 200)
 
     assert is_binary(id)
@@ -94,7 +100,7 @@ defmodule AtlasWeb.AuthControllerTest do
       signed_out
       |> recycle()
       |> post(~p"/auth/user/password/sign_in",
-        user: %{email: "new@example.com", password: @password}
+        user: %{email: "new@auth-controller.example.com", password: @password}
       )
 
     assert %{"user" => %{"id" => ^id}} = json_response(signed_in, 200)
@@ -104,7 +110,7 @@ defmodule AtlasWeb.AuthControllerTest do
   test "invalid credentials do not create a session", %{conn: conn} do
     conn =
       post(conn, ~p"/auth/user/password/sign_in",
-        user: %{email: "missing@example.com", password: @password}
+        user: %{email: "missing@auth-controller.example.com", password: @password}
       )
 
     assert %{"error" => "Incorrect email or password"} = json_response(conn, 401)
@@ -120,7 +126,11 @@ defmodule AtlasWeb.AuthControllerTest do
         ] do
       response =
         post(conn, ~p"/auth/user/password/register",
-          user: Map.merge(params, %{email: "invalid@example.com", display_name: "Test User"})
+          user:
+            Map.merge(params, %{
+              email: "invalid@auth-controller.example.com",
+              display_name: "Test User"
+            })
         )
 
       assert %{"fields" => %{^field => ^message}} = json_response(response, 422)
@@ -141,7 +151,7 @@ defmodule AtlasWeb.AuthControllerTest do
           user:
             Map.merge(
               %{
-                email: "invalid@example.com",
+                email: "invalid@auth-controller.example.com",
                 password: @password,
                 password_confirmation: @password
               },
@@ -189,7 +199,7 @@ defmodule AtlasWeb.AuthControllerTest do
   test "password reset requests do not reveal whether an account exists", %{conn: conn} do
     assert register(conn).status == 200
 
-    for email <- ["new@example.com", "missing@example.com"] do
+    for email <- ["new@auth-controller.example.com", "missing@auth-controller.example.com"] do
       response = post(conn, ~p"/auth/user/password/reset_request", user: %{email: email})
       assert %{"user" => nil, "csrfToken" => token} = json_response(response, 200)
       assert is_binary(token)
@@ -204,7 +214,9 @@ defmodule AtlasWeb.AuthControllerTest do
     registered = register_confirmed(conn)
     %{"user" => %{"id" => id}} = json_response(registered, 200)
 
-    assert post(conn, ~p"/auth/user/password/reset_request", user: %{email: "new@example.com"}).status ==
+    assert post(conn, ~p"/auth/user/password/reset_request",
+             user: %{email: "new@auth-controller.example.com"}
+           ).status ==
              200
 
     token = email_token("Reset your password", "password-reset")
@@ -232,7 +244,7 @@ defmodule AtlasWeb.AuthControllerTest do
 
     old_password =
       post(conn, ~p"/auth/user/password/sign_in",
-        user: %{email: "new@example.com", password: @password}
+        user: %{email: "new@auth-controller.example.com", password: @password}
       )
 
     assert old_password.status == 401
@@ -241,7 +253,7 @@ defmodule AtlasWeb.AuthControllerTest do
       reset
       |> csrf_request(csrf_token)
       |> post(~p"/auth/user/password/sign_in",
-        user: %{email: "new@example.com", password: "replacement-password"}
+        user: %{email: "new@auth-controller.example.com", password: "replacement-password"}
       )
 
     assert %{"user" => %{"id" => ^id}} = json_response(new_password, 200)
@@ -253,7 +265,9 @@ defmodule AtlasWeb.AuthControllerTest do
   test "reset password validation preserves the token for a valid submission", %{conn: conn} do
     assert register(conn).status == 200
 
-    assert post(conn, ~p"/auth/user/password/reset_request", user: %{email: "new@example.com"}).status ==
+    assert post(conn, ~p"/auth/user/password/reset_request",
+             user: %{email: "new@auth-controller.example.com"}
+           ).status ==
              200
 
     token = email_token("Reset your password", "password-reset")
@@ -286,7 +300,7 @@ defmodule AtlasWeb.AuthControllerTest do
   test "email confirmation requires a POST and confirms only once", %{conn: conn} do
     assert register(conn).status == 200
     token = email_token("Confirm your email address", "confirm_new_user")
-    id = Atlas.Fixtures.user_by_email("new@example.com").id
+    id = Atlas.Fixtures.user_by_email("new@auth-controller.example.com").id
 
     assert conn |> get("/auth/user/confirm_new_user?confirm=" <> token) |> json_response(404)
 
@@ -367,10 +381,11 @@ defmodule AtlasWeb.AuthControllerTest do
       signed_out
       |> csrf_request(token)
       |> post(~p"/auth/user/password/sign_in",
-        user: %{email: "new@example.com", password: @password}
+        user: %{email: "new@auth-controller.example.com", password: @password}
       )
 
-    assert %{"user" => %{"email" => "new@example.com"}} = json_response(signed_in, 200)
+    assert %{"user" => %{"email" => "new@auth-controller.example.com"}} =
+             json_response(signed_in, 200)
   end
 
   describe "session lifetime" do
@@ -435,7 +450,11 @@ defmodule AtlasWeb.AuthControllerTest do
         |> recycle()
         |> delete_req_cookie("_atlas_key")
         |> post(~p"/auth/user/password/sign_in",
-          user: %{email: "new@example.com", password: @password, remember_me: false}
+          user: %{
+            email: "new@auth-controller.example.com",
+            password: @password,
+            remember_me: false
+          }
         )
 
       assert signed_in.resp_cookies["remember_me"].max_age == 0
@@ -451,7 +470,11 @@ defmodule AtlasWeb.AuthControllerTest do
     |> delete(~p"/api/session")
     |> recycle()
     |> post(~p"/auth/user/password/sign_in",
-      user: %{email: "new@example.com", password: @password, remember_me: remember_me}
+      user: %{
+        email: "new@auth-controller.example.com",
+        password: @password,
+        remember_me: remember_me
+      }
     )
   end
 
@@ -477,7 +500,7 @@ defmodule AtlasWeb.AuthControllerTest do
   defp register(conn) do
     post(conn, ~p"/auth/user/password/register",
       user: %{
-        email: "new@example.com",
+        email: "new@auth-controller.example.com",
         display_name: "  New User  ",
         password: @password,
         password_confirmation: @password

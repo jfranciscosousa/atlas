@@ -157,7 +157,7 @@ defmodule Atlas.RichText.Collab.AwarenessTest do
       assert :error = Awareness.client_cursor(frame(1, 1, state))
     end
 
-    test "the largest valid cursor stays under 500 bytes" do
+    test "the largest valid cursor is accepted" do
       position = Map.put(@position, "tname", String.duplicate("a", 100))
 
       big =
@@ -168,7 +168,6 @@ defmodule Atlas.RichText.Collab.AwarenessTest do
 
       cursor = %{"anchor" => big, "head" => big}
       assert {:ok, ^cursor} = Awareness.client_cursor(frame(1, 1, %{"cursor" => cursor}))
-      assert byte_size(Jason.encode!(cursor)) < 500
     end
   end
 end

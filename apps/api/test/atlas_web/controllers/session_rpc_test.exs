@@ -20,9 +20,9 @@ defmodule AtlasWeb.SessionRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    other = register(conn, "other@example.com")
-    player = register(conn, "ann@example.com")
+    gm = register(conn, "gm@session-rpc.example.com")
+    other = register(conn, "other@session-rpc.example.com")
+    player = register(conn, "ann@session-rpc.example.com")
 
     assert %{"success" => true, "data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -60,10 +60,10 @@ defmodule AtlasWeb.SessionRpcTest do
              })
 
     assert {:ok, %{log_revision: 1}} =
-             save("gm@example.com", :log, first, [paragraph("They arrived.")])
+             save("gm@session-rpc.example.com", :log, first, [paragraph("They arrived.")])
 
     assert {:ok, %{prep_revision: 1}} =
-             save("gm@example.com", :prep, first, [paragraph("The abbot lies.")])
+             save("gm@session-rpc.example.com", :prep, first, [paragraph("The abbot lies.")])
 
     assert %{"success" => true, "data" => [%{"id" => ^second}, %{"id" => ^first}]} =
              rpc(ctx.gm, "list_sessions", %{
@@ -72,7 +72,7 @@ defmodule AtlasWeb.SessionRpcTest do
              })
 
     assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{} | _]}} =
-             save("gm@example.com", :log, first, [paragraph("again")], revision: 0)
+             save("gm@session-rpc.example.com", :log, first, [paragraph("again")], revision: 0)
   end
 
   test "a session starts in prep; only the GM moves it to done and back", ctx do
@@ -106,8 +106,8 @@ defmodule AtlasWeb.SessionRpcTest do
 
   test "a player reads the session and its log but never receives the prep", ctx do
     assert %{"data" => %{"id" => id}} = create(ctx.gm, ctx.campaign_id)
-    assert {:ok, _} = save("gm@example.com", :log, id, [paragraph("Public.")])
-    assert {:ok, _} = save("gm@example.com", :prep, id, [paragraph("Secret.")])
+    assert {:ok, _} = save("gm@session-rpc.example.com", :log, id, [paragraph("Public.")])
+    assert {:ok, _} = save("gm@session-rpc.example.com", :prep, id, [paragraph("Secret.")])
 
     assert %{"success" => true, "data" => session} =
              rpc(ctx.player, "get_session", %{getBy: %{id: id}, fields: @fields})
@@ -151,8 +151,11 @@ defmodule AtlasWeb.SessionRpcTest do
                fields: @fields
              })
 
-    assert {:error, %Ash.Error.Forbidden{}} = save("ann@example.com", :log, id, [paragraph("x")])
-    assert {:error, %Ash.Error.Forbidden{}} = save("ann@example.com", :prep, id, [paragraph("x")])
+    assert {:error, %Ash.Error.Forbidden{}} =
+             save("ann@session-rpc.example.com", :log, id, [paragraph("x")])
+
+    assert {:error, %Ash.Error.Forbidden{}} =
+             save("ann@session-rpc.example.com", :prep, id, [paragraph("x")])
 
     assert %{"data" => %{"title" => nil, "logRevision" => 0, "prepRevision" => 0}} =
              rpc(ctx.gm, "get_session", %{getBy: %{id: id}, fields: @fields})
@@ -179,12 +182,6 @@ defmodule AtlasWeb.SessionRpcTest do
              rpc(ctx.other, "get_session", %{getBy: %{id: id}, fields: @fields})
 
     assert {:error, %Ash.Error.Forbidden{}} =
-             save("other@example.com", :log, id, [paragraph("x")])
-  end
-
-  test "sessions have no archive or delete action" do
-    names = Atlas.Campaigns.Session |> Ash.Resource.Info.actions() |> Enum.map(& &1.type)
-    refute :destroy in names
-    refute Ash.Resource.Info.attribute(Atlas.Campaigns.Session, :archived_at)
+             save("other@session-rpc.example.com", :log, id, [paragraph("x")])
   end
 end

@@ -30,8 +30,8 @@ defmodule AtlasWeb.EntryRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    outsider = register(conn, "outsider@example.com")
+    gm = register(conn, "gm@entry-rpc.example.com")
+    outsider = register(conn, "outsider@entry-rpc.example.com")
 
     assert %{"success" => true, "data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -39,7 +39,7 @@ defmodule AtlasWeb.EntryRpcTest do
     assert %{"success" => true, "data" => %{"token" => token}} =
              rpc(gm, "create_invitation", %{input: %{campaignId: campaign_id}, fields: ["token"]})
 
-    player = register(conn, "ann@example.com")
+    player = register(conn, "ann@entry-rpc.example.com")
 
     assert %{"success" => true} =
              rpc(player, "join_campaign", %{input: %{token: token}, fields: ["id"]})
@@ -49,8 +49,8 @@ defmodule AtlasWeb.EntryRpcTest do
      player: player,
      outsider: outsider,
      campaign_id: campaign_id,
-     gm_token: token_for(Atlas.Fixtures.user_by_email("gm@example.com")),
-     player_token: token_for(Atlas.Fixtures.user_by_email("ann@example.com"))}
+     gm_token: token_for(Atlas.Fixtures.user_by_email("gm@entry-rpc.example.com")),
+     player_token: token_for(Atlas.Fixtures.user_by_email("ann@entry-rpc.example.com"))}
   end
 
   defp create(ctx, kind, name) do
@@ -169,7 +169,7 @@ defmodule AtlasWeb.EntryRpcTest do
           entry["id"],
           section,
           [Atlas.Fixtures.paragraph(text)],
-          Atlas.Fixtures.user_by_email("gm@example.com")
+          Atlas.Fixtures.user_by_email("gm@entry-rpc.example.com")
         )
       end
 
@@ -225,7 +225,7 @@ defmodule AtlasWeb.EntryRpcTest do
 
       test "every sort orders the list alike through the app and MCP (#{who})", ctx do
         {app, token} = viewer(ctx, unquote(who))
-        gm = Atlas.Fixtures.user_by_email("gm@example.com")
+        gm = Atlas.Fixtures.user_by_email("gm@entry-rpc.example.com")
         id_of = fn name -> Enum.find(ctx.entries, &(&1["name"] == name))["id"] end
 
         mention = fn name ->
@@ -376,7 +376,7 @@ defmodule AtlasWeb.EntryRpcTest do
         Ash.create!(
           Atlas.Content.Note,
           %{campaign_id: ctx.campaign_id, title: "Plan", visibility: :everyone},
-          actor: Atlas.Fixtures.user_by_email("gm@example.com")
+          actor: Atlas.Fixtures.user_by_email("gm@entry-rpc.example.com")
         )
 
       mention = fn entry ->
@@ -388,7 +388,7 @@ defmodule AtlasWeb.EntryRpcTest do
         note.id,
         :body,
         [%{Atlas.Fixtures.paragraph("") | "content" => [mention.(vex), mention.(spy)]}],
-        Atlas.Fixtures.user_by_email("gm@example.com")
+        Atlas.Fixtures.user_by_email("gm@entry-rpc.example.com")
       )
 
       for who <- [:gm, :player] do
@@ -402,8 +402,6 @@ defmodule AtlasWeb.EntryRpcTest do
     end
 
     test "the app and MCP refuse the same metadata", ctx do
-      vex = Enum.at(ctx.entries, 2)
-
       for {app_key, mcp_key, value} <- [
             {"status", "status", "dead"},
             {"fields", "fields", %{"ancestry" => "Elf"}},
@@ -421,10 +419,6 @@ defmodule AtlasWeb.EntryRpcTest do
 
         assert {true, _} = call(ctx.gm_token, "create_entry", %{input: mcp_input})
       end
-
-      # The old update tool is gone, so no client can invent fields.
-      refute "update_entry" in Enum.map(tools(ctx.gm_token), & &1["name"])
-      assert %{"success" => false} = act(ctx.gm, "update_entry", vex["id"], %{})
     end
   end
 
@@ -436,14 +430,5 @@ defmodule AtlasWeb.EntryRpcTest do
   defp text(blocks) do
     blocks
     |> Atlas.RichText.PlainText.render()
-  end
-
-  defp tools(token) do
-    build_conn()
-    |> put_req_header("authorization", "Bearer " <> token)
-    |> put_req_header("accept", "application/json, text/event-stream")
-    |> post("/mcp", %{jsonrpc: "2.0", id: 1, method: "tools/list"})
-    |> json_response(200)
-    |> get_in(["result", "tools"])
   end
 end

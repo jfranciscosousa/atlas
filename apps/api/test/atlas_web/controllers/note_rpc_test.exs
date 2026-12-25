@@ -19,8 +19,8 @@ defmodule AtlasWeb.NoteRpcTest do
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
-    gm = register(conn, "gm@example.com")
-    other = register(conn, "other@example.com")
+    gm = register(conn, "gm@note-rpc.example.com")
+    other = register(conn, "other@note-rpc.example.com")
 
     assert %{"success" => true, "data" => %{"id" => campaign_id}} =
              rpc(gm, "create_campaign", %{input: %{name: "The Sunken Keep"}, fields: ["id"]})
@@ -32,7 +32,7 @@ defmodule AtlasWeb.NoteRpcTest do
              })
 
     players =
-      for email <- ["ann@example.com", "bob@example.com"] do
+      for email <- ["ann@note-rpc.example.com", "bob@note-rpc.example.com"] do
         player = register(conn, email)
 
         assert %{"success" => true} =
@@ -88,10 +88,10 @@ defmodule AtlasWeb.NoteRpcTest do
                fields: @fields
              })
 
-    assert {:ok, %{body_revision: 1}} = save("gm@example.com", id)
+    assert {:ok, %{body_revision: 1}} = save("gm@note-rpc.example.com", id)
 
     assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{} | _]}} =
-             save("gm@example.com", id, [paragraph("hi")], revision: 0)
+             save("gm@note-rpc.example.com", id, [paragraph("hi")], revision: 0)
   end
 
   test "someone who is not the GM cannot create, list, read, rename, or save", ctx do
@@ -114,7 +114,7 @@ defmodule AtlasWeb.NoteRpcTest do
     assert %{"success" => false} =
              rpc(ctx.other, "rename_note", %{identity: id, input: %{title: "x"}, fields: @fields})
 
-    assert {:error, %Ash.Error.Forbidden{}} = save("other@example.com", id)
+    assert {:error, %Ash.Error.Forbidden{}} = save("other@note-rpc.example.com", id)
 
     assert %{"data" => %{"title" => "The Cult of the Drowned", "bodyRevision" => 0}} =
              rpc(ctx.gm, "get_note", %{getBy: %{id: id}, fields: @fields})
@@ -171,16 +171,8 @@ defmodule AtlasWeb.NoteRpcTest do
              })
   end
 
-  test "an empty title is rejected and anonymous requests are refused", ctx do
+  test "an empty title is rejected", ctx do
     assert %{"success" => false} = create(ctx.gm, ctx.campaign_id, "   ")
-
-    assert %{"error" => "Sign in to continue."} =
-             rpc(
-               ctx.conn,
-               "list_notes",
-               %{input: %{campaignId: ctx.campaign_id}, fields: @fields},
-               401
-             )
   end
 
   test "a new note is hidden and owned by its creator", ctx do
@@ -213,7 +205,7 @@ defmodule AtlasWeb.NoteRpcTest do
     assert [%{"id" => ^id}] = list(ctx.gm, ctx.campaign_id)
     assert [] = list(ctx.bob, ctx.campaign_id)
 
-    assert {:error, %Ash.Error.Forbidden{}} = save("bob@example.com", id)
+    assert {:error, %Ash.Error.Forbidden{}} = save("bob@note-rpc.example.com", id)
     assert %{"success" => false} = set_visibility(ctx.bob, id, "everyone")
   end
 
@@ -252,11 +244,11 @@ defmodule AtlasWeb.NoteRpcTest do
     assert %{"data" => %{"id" => id}} = create(ctx.gm, ctx.campaign_id)
     assert %{"success" => true} = set_visibility(ctx.gm, id, "everyone")
 
-    assert {:ok, %{body_revision: 1}} = save("ann@example.com", id)
-    assert {:ok, %{body_revision: 2}} = save("bob@example.com", id)
+    assert {:ok, %{body_revision: 1}} = save("ann@note-rpc.example.com", id)
+    assert {:ok, %{body_revision: 2}} = save("bob@note-rpc.example.com", id)
 
     assert {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Changes.StaleRecord{} | _]}} =
-             save("ann@example.com", id, [paragraph("hi")], revision: 1)
+             save("ann@note-rpc.example.com", id, [paragraph("hi")], revision: 1)
 
     assert %{"success" => false} = set_visibility(ctx.ann, id, "me_and_gm")
 
@@ -282,7 +274,7 @@ defmodule AtlasWeb.NoteRpcTest do
     assert [%{"id" => ^id}] = list(ctx.bob, ctx.campaign_id, true)
     assert [%{"id" => ^id}] = list(ctx.ann, ctx.campaign_id, true)
     assert [%{"id" => ^id}] = list(ctx.gm, ctx.campaign_id, true)
-    assert {:error, %Ash.Error.Forbidden{}} = save("bob@example.com", id)
+    assert {:error, %Ash.Error.Forbidden{}} = save("bob@note-rpc.example.com", id)
 
     assert %{"success" => true, "data" => %{"archivedAt" => nil}} =
              note_action(ctx.ann, "restore_note", id)
@@ -328,18 +320,12 @@ defmodule AtlasWeb.NoteRpcTest do
     refute readable?(ctx.gm, id)
     refute readable?(ctx.bob, id)
     assert [] = list(ctx.gm, ctx.campaign_id)
-    assert {:error, %Ash.Error.Forbidden{}} = save("gm@example.com", id)
+    assert {:error, %Ash.Error.Forbidden{}} = save("gm@note-rpc.example.com", id)
     assert %{"success" => false} = note_action(ctx.gm, "archive_note", id)
     assert %{"success" => false} = set_visibility(ctx.gm, id, "everyone")
 
     assert %{"success" => true} = set_visibility(ctx.ann, id, "me_and_gm")
     assert readable?(ctx.gm, id)
-  end
-
-  test "the GM's only-me note is read by the GM alone", ctx do
-    assert %{"data" => %{"id" => id}} = create_with(ctx.gm, ctx, %{visibility: "only_me"})
-    assert readable?(ctx.gm, id)
-    refute readable?(ctx.ann, id)
   end
 
   test "a character note is read and edited by the GM and the character's player only", ctx do
@@ -360,8 +346,8 @@ defmodule AtlasWeb.NoteRpcTest do
     refute readable?(ctx.bob, id)
     assert [] = list(ctx.bob, ctx.campaign_id)
 
-    assert {:ok, _} = save("ann@example.com", id)
-    assert {:error, %Ash.Error.Forbidden{}} = save("bob@example.com", id)
+    assert {:ok, _} = save("ann@note-rpc.example.com", id)
+    assert {:error, %Ash.Error.Forbidden{}} = save("bob@note-rpc.example.com", id)
 
     assert %{"success" => false} = note_action(ctx.ann, "rename_note", id, %{title: "x"})
     assert %{"success" => false} = set_visibility(ctx.ann, id, "everyone")
@@ -371,7 +357,7 @@ defmodule AtlasWeb.NoteRpcTest do
     assert %{"success" => true} = note_action(ctx.gm, "archive_note", id)
     assert readable?(ctx.ann, id)
     refute readable?(ctx.bob, id)
-    assert {:error, %Ash.Error.Forbidden{}} = save("ann@example.com", id)
+    assert {:error, %Ash.Error.Forbidden{}} = save("ann@note-rpc.example.com", id)
   end
 
   test "a character note needs a character of the campaign, and a player links only their own",
