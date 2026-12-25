@@ -11,10 +11,7 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
   For RPC work and reviews, use `pnpm api:inspect renameNote` with the action name instead of
   reading the full generated files.
 - Application pages and frontend source stay in `apps/web`; do not add application LiveViews.
-- Approved release exception: Phoenix may serve public compiled frontend outputs when
-  `SERVE_FRONTEND=true`. Frontend compilation remains a separate build step, never a Mix task.
-  Keep API/auth/MCP/OAuth/socket/health/dev routes reserved, and keep local API/Vite behavior unchanged.
-  Historical files from `FRONTEND_ASSET_DIR` are available only under `/assets`, never as SPA HTML.
+  Releases may serve the compiled frontend from Phoenix: see "Backend" in `apps/api/AGENTS.md`.
 - Preserve same-origin cookie authentication and CSRF protection.
 
 ## Languages and runtimes
@@ -49,6 +46,14 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
 Never run Mix in the main checkout. Read `docs/worktrees.md` for missing dependencies, worktree
 scripts, setup, cleanup, PostgreSQL and dev server operations. Read `docs/browser-sign-in.md`
 before manual checks, browser use or sign-in. Use `scripts/browser` for browser work.
+
+## Tests
+
+- A test must fail when our code has a plausible bug. Test behavior. Do not test wording, config
+  values, types, library behavior, or that a removed feature is gone.
+- Before you add a test, search for one that already covers the behavior. Extend it if you can.
+- Keep a wording test only when losing the text can leak secrets, such as the warning before a tool
+  publishes text to players.
 
 ## Git
 
@@ -86,9 +91,9 @@ its title.
 Do not use Notion. Do not read it, write to it, or keep tasks, plans, or decisions in it. Do not
 use GitHub Issues or any other tracker. The repository is the only source of truth.
 
-- Read the code, the tests, and `GLOSSARY.md` before you build.
-- A rule the user gives you in chat is a decision. Apply it in the code and the tests. Name it in
-  the commit message.
+- Read the code and the tests before you build.
+- A rule the user gives you in chat is a decision. Apply it in the code and name it in the commit
+  message. Add a test when the rule changes behavior.
 - If the code or an earlier rule conflicts with what the user asks, stop and report the conflict.
   Do not override a decision silently.
 - Treat a proposal or an open question as unresolved. Ask the user when it blocks the task.

@@ -620,16 +620,4 @@ defmodule AtlasWeb.SkillRpcTest do
                })
     end
   end
-
-  describe "agents find skills without being told" do
-    test "the tools that an agent calls first repeat the order", ctx do
-      tools = tools(token_for(ctx.gm_user))
-
-      for name <- ["list_campaigns", "get_campaign"] do
-        assert tools[name]["description"] =~ "list_skills", "#{name} does not name list_skills"
-      end
-
-      assert tools["list_skills"]["description"] =~ "If your client does not load MCP skills"
-    end
-  end
 end
