@@ -34,7 +34,8 @@ The root `AGENTS.md` gives the migration rule and the database name to use.
 
 A systemd user timer runs `scripts/refresh-main --warm` every 15 minutes. It updates the main
 checkout and, when `master` has a new commit, compiles dev and test, so new worktrees copy a current
-build.
+build. When the last warm commit is still current, it stops after the fetch. To force a full run, delete
+`.git/atlas-warm-head` in the main checkout.
 
 - Install it with `mise run refresh:install`.
 - Check it with `scripts/refresh-service status`.
