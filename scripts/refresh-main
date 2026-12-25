@@ -28,17 +28,20 @@ cd "$main"
   && git merge --ff-only --quiet origin/master \
   || warn "main not updated, using what it has"
 
+# The stamp holds the last commit that warmed up without errors, so a failed run tries again.
+stamp="$(git rev-parse --path-format=absolute --git-common-dir)/atlas-warm-head"
+head=$(git rev-parse HEAD)
+if ((warm)) && [[ -f $stamp && $(cat "$stamp") == "$head" && -d node_modules \
+  && -d apps/api/deps && -d apps/api/_build/dev && -d apps/api/_build/test ]]; then
+  exit 0
+fi
+
 # deps.loadpaths compiles only stale dependencies. deps.compile rebuilds every rebar dependency.
 pnpm install --frozen-lockfile --prefer-offline \
   && (cd apps/api && mix deps.get && mix deps.loadpaths && MIX_ENV=test mix deps.loadpaths) \
   || { warn "main dependencies not refreshed"; exit 1; }
 
 ((warm)) || exit 0
-
-# The stamp holds the last commit that warmed up without errors, so a failed run tries again.
-stamp="$(git rev-parse --path-format=absolute --git-common-dir)/atlas-warm-head"
-head=$(git rev-parse HEAD)
-[[ -f $stamp && $(cat "$stamp") == "$head" ]] && exit 0
 
 cd apps/api
 mix compile && MIX_ENV=test mix compile \
