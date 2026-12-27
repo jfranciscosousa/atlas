@@ -8,7 +8,8 @@ Dockerfiles, `docker-compose.yml`, CI, and the `package.json` runtime pins.
 Production runs on Coolify in Docker Image mode. After the tests and the image
 publish pass on `master`, `.github/workflows/image.yml` pins the image digest and
 deploys it with `scripts/coolify-deploy.cjs`. The job needs the
-`COOLIFY_API_TOKEN` Actions secret. If Docker is unavailable, report container
+`COOLIFY_API_TOKEN` secret in the `production` GitHub environment, which only
+accepts `master`. If Docker is unavailable, report container
 builds as unverified.
 
 ## Workarounds and prereleases

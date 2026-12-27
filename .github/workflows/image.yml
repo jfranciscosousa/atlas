@@ -58,6 +58,10 @@ jobs:
     if: github.ref == 'refs/heads/master' && github.repository == 'jfranciscosousa/atlas'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    # Holds COOLIFY_API_TOKEN. The environment only accepts master.
+    environment:
+      name: production
+      url: https://atlas.jfranciscosousa.com
     steps:
       - uses: actions/checkout@v7
         with:
