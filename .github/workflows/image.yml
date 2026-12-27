@@ -64,7 +64,7 @@ jobs:
       url: https://atlas.jfranciscosousa.com
     permissions:
       contents: read
-      id-token: write # Tailscale verifies the job with a GitHub OIDC token.
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,12 +84,6 @@ jobs:
           hostname: atlas-deploy
           ping: coolify
 
-      # The public Funnel address is not in the Coolify IP allowlist.
-      - name: Use the tailnet address of Coolify
-        run: |
-          host=coolify.fell-mirach.ts.net
-          echo "Before: $(getent ahostsv4 "$host" | awk '{print $1}' | sort -u | xargs)"
-          echo "$(tailscale ip -4 coolify) $host" | sudo tee -a /etc/hosts
       - name: Deploy to Coolify
         run: node scripts/coolify-deploy.cjs
         env:
@@ -97,5 +91,4 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ github.sha }}
           IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
-          # The Coolify IP allowlist holds the tailnet IPv4 range only.
           NODE_OPTIONS: --dns-result-order=ipv4first
