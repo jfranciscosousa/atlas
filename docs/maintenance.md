@@ -12,6 +12,11 @@ deploys it with `scripts/coolify-deploy.cjs`. The job needs the
 accepts `master`. If Docker is unavailable, report container
 builds as unverified.
 
+The deploy job joins the tailnet as `tag:ci`, which can reach only Coolify on
+port 443. It uses a Tailscale OpenID Connect credential for the `production`
+environment, with the `TS_OAUTH_CLIENT_ID` and `TS_AUDIENCE` environment
+variables. Coolify **Allowed IPs** must include `100.64.0.0/10`.
+
 ## Workarounds and prereleases
 
 Last checked 2026-12-18.
