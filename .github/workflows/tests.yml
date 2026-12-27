@@ -1,9 +1,9 @@
 name: Tests
 
+# Master runs come from image.yml, which gates the production deployment on this workflow.
 on:
-  push:
-    branches: [master]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
