@@ -62,6 +62,9 @@ jobs:
     environment:
       name: production
       url: https://atlas.jfranciscosousa.com
+    permissions:
+      contents: read
+      id-token: write # Tailscale verifies the job with a GitHub OIDC token.
     steps:
       - uses: actions/checkout@v7
         with:
@@ -72,6 +75,15 @@ jobs:
           node-version: 26.15.1
           package-manager-cache: false
 
+      - name: Join the tailnet
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+          hostname: atlas-deploy
+          ping: coolify
+
       - name: Deploy to Coolify
         run: node scripts/coolify-deploy.cjs
         env:
@@ -79,3 +91,5 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_SHA: ${{ github.sha }}
           IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}
+          # The Coolify IP allowlist holds the tailnet IPv4 range only.
+          NODE_OPTIONS: --dns-result-order=ipv4first
