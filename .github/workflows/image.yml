@@ -1,4 +1,4 @@
-name: Publish Atlas image
+name: Release Atlas
 
 on:
   push:
@@ -8,11 +8,17 @@ on:
 permissions:
   contents: read
 
+# Serializes whole releases, including deployment verification. Do not move this to the deploy job:
+# an older commit could then replace a newer one in the pending slot.
 concurrency:
   group: image-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  tests:
+    if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/tests.yml
+
   publish:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
@@ -20,6 +26,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +42,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: docker/build-push-action@v7
+        id: build
         with:
           context: .
           push: true
@@ -43,3 +52,26 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=atlas
           cache-to: type=gha,scope=atlas,mode=max
+
+  deploy:
+    needs: [tests, publish]
+    if: github.ref == 'refs/heads/master' && github.repository == 'jfranciscosousa/atlas'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+
+      - name: Deploy to Coolify
+        run: node scripts/coolify-deploy.cjs
+        env:
+          COOLIFY_API_TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.sha }}
+          IMAGE_DIGEST: ${{ needs.publish.outputs.digest }}

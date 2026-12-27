@@ -5,8 +5,11 @@
 Keep Node, pnpm, Elixir, Erlang, and PostgreSQL aligned across `mise.toml`, the
 Dockerfiles, `docker-compose.yml`, CI, and the `package.json` runtime pins.
 
-The repository documents Coolify with Docker Compose as the production deploy
-path. If Docker is unavailable, report container builds as unverified.
+Production runs on Coolify in Docker Image mode. After the tests and the image
+publish pass on `master`, `.github/workflows/image.yml` pins the image digest and
+deploys it with `scripts/coolify-deploy.cjs`. The job needs the
+`COOLIFY_API_TOKEN` Actions secret. If Docker is unavailable, report container
+builds as unverified.
 
 ## Workarounds and prereleases
 
