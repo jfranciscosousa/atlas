@@ -12,7 +12,7 @@ deploys it with `scripts/coolify-deploy.cjs`. The job needs the
 accepts `master`. If Docker is unavailable, report container
 builds as unverified.
 
-The deploy job connects with Tailscale. It needs the `TS_OAUTH_CLIENT_ID` and `TS_AUDIENCE` variables in the `production` environment.
+The deploy job connects with Tailscale. It needs the `TS_OAUTH_CLIENT_ID` and `TS_AUDIENCE` secrets in the `production` environment.
 
 ## Workarounds and prereleases
 
