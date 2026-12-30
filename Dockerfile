@@ -1,13 +1,15 @@
-# Build context: repository root. Dockerfile.dockerignore takes precedence over
-# .dockerignore for this image; the standalone API/web Dockerfiles are unchanged.
-ARG NODE_IMAGE=node:26.15.1-slim
-ARG BUILDER_IMAGE=hexpm/elixir:1.20.5-erlang-29.2-debian-trixie-20261123-slim
-ARG RUNTIME_IMAGE=debian:trixie-slim
+# Build context: the repository root. Change each tag and its digest together.
+ARG PNPM_IMAGE=ghcr.io/pnpm/pnpm:12.30.1@sha256:3124aecab7198bf53e203bad0cb9bb21e07840bffaad6482737bc7ec28c4a448
+ARG NODE_IMAGE=node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
+ARG BUILDER_IMAGE=hexpm/elixir:1.20.5-erlang-29.2-debian-trixie-20261123-slim@sha256:0f79ca207fc3e2974f95b5f820361dd771262d91217e9ac4d62a91483fee6b05
+ARG RUNTIME_IMAGE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+
+FROM ${PNPM_IMAGE} AS pnpm
 
 FROM ${NODE_IMAGE} AS frontend
 
 ENV HUSKY=0
-COPY --from=ghcr.io/pnpm/pnpm:12.30.1 /opt/pnpm /opt/pnpm
+COPY --from=pnpm /opt/pnpm /opt/pnpm
 RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
@@ -15,7 +17,8 @@ COPY apps/web/package.json apps/web/
 COPY packages/api-client/package.json packages/api-client/
 COPY scripts/check-package-manager.cjs scripts/
 # Fail rather than silently build with a pnpm different from the repository pin.
-RUN node -e 'if (require("./package.json").packageManager !== "pnpm@12.30.1") process.exit(1)' \
+# Outside the project, pnpm reports the version of the image and not of package.json.
+RUN test "pnpm@$(cd / && pnpm --version)" = "$(node -p 'require("./package.json").packageManager')" \
   && pnpm install --frozen-lockfile --filter @atlas/web...
 COPY apps/web apps/web
 COPY packages/api-client packages/api-client

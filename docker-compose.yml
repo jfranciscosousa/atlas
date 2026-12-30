@@ -1,5 +1,5 @@
-# Production stack for Coolify. Coolify fills every SERVICE_* variable.
-# For a local run, copy .env.example to .env and add docker-compose.local.yml.
+# Local run of the production image. Production does not use this file.
+# Copy .env.example to .env, run `docker compose up --build`, and open http://localhost:8080.
 services:
   db:
     image: postgres:18.7-alpine
@@ -16,9 +16,11 @@ services:
       timeout: 5s
       retries: 10
 
-  api:
-    build:
-      context: ./apps/api
+  app:
+    image: atlas:local
+    build: .
+    ports:
+      - "8080:4000"
     depends_on:
       db:
         condition: service_healthy
@@ -35,20 +37,6 @@ services:
       R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?}
       # ReqLLM reads this key for the session log draft.
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
-    restart: unless-stopped
-
-  web:
-    build:
-      context: .
-      dockerfile: apps/web/Dockerfile
-    depends_on:
-      api:
-        condition: service_healthy
-    environment:
-      - SERVICE_FQDN_WEB
-      - SERVICE_URL_WEB
-      # The nginx image only reads /etc/resolv.conf into NGINX_LOCAL_RESOLVERS when this is set.
-      - NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
     restart: unless-stopped
 
 volumes:

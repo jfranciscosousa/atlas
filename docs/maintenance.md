@@ -3,7 +3,8 @@
 ## Runtime pins and deployment
 
 Keep Node, pnpm, Elixir, Erlang, and PostgreSQL aligned across `mise.toml`, the
-Dockerfiles, `docker-compose.yml`, CI, and the `package.json` runtime pins.
+Dockerfile, `docker-compose.yml`, CI, and the `package.json` runtime pins. The
+Dockerfile pins each base image by tag and digest. Change both together.
 
 Production runs on Coolify in Docker Image mode. After the tests and the image
 publish pass on `master`, `.github/workflows/image.yml` pins the image digest and
@@ -18,12 +19,12 @@ The deploy job connects with Tailscale. It needs the `TS_OAUTH_CLIENT_ID` and `T
 
 Last checked 2026-12-18.
 
-- The root and API Dockerfiles use `curl` to pre-seed the `y_ex` and `vix` NIF
+- The Dockerfile uses `curl` to pre-seed the `y_ex` and `vix` NIF
   caches before `mix deps.compile`. This bypasses Erlang's HTTP client rejecting
   large GitHub redirect headers. Both packages still verify checksums. The
   release assets for `y_ex` 0.15.0 (NIF 2.15) and `vix` 0.46.0 (NIF 2.17) exist
-  on GitHub for x86_64 and aarch64. Remove the workaround only after both
-  container builds work without it. Docker is unavailable here, so this is untested.
+  on GitHub for x86_64 and aarch64. Remove the workaround only after the
+  container build works without it. Docker is unavailable here, so this is untested.
 - Keep `tsrs` `7.1.0-rc.5`, the newest release, until a stable release works with
   oxlint's type checker. No stable release exists yet.
 - BlockNote `0.58.0` pins `lib0` to `1.0.0-rc.36`. `rc.37` exists, but only a
