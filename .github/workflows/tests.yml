@@ -47,6 +47,32 @@ jobs:
       - name: Unit tests
         run: pnpm run web:test
 
+  docker:
+    name: Docker
+    # image.yml calls this workflow on master and builds the published image itself.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build the image without publishing it
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: atlas:local
+          cache-from: type=gha,scope=atlas
+
+      - name: Start the stack and wait until it is healthy
+        run: |
+          cp .env.example .env
+          docker compose up --no-build --wait --wait-timeout 180 || { docker compose logs; exit 1; }
+
   api-jobs:
     name: API ${{ matrix.task }}
     runs-on: ubuntu-24.04

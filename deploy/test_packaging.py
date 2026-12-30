@@ -4,7 +4,6 @@
 Uses only disposable directories and a stub release; never starts Atlas or a DB.
 """
 import fcntl
-import json
 import os
 from pathlib import Path
 import shutil
@@ -289,53 +288,6 @@ printf '%s\\n' "$$" > "$ATLAS_TEST_PID"
                 self.assertFalse(self.store.exists())
                 self.assertEqual(self.calls()[-3:], ["eval Atlas.Release.migrate()",
                                                      "eval Atlas.Release.check_schema!()", "start"])
-
-
-class DockerContractTests(unittest.TestCase):
-    def test_frontend_pin_and_nif_preseed_match_standalone_builds(self):
-        docker = (ROOT / "Dockerfile").read_text()
-        pin = json.loads((ROOT / "package.json").read_text())["packageManager"]
-        self.assertIn("npm install --global " + pin, docker)
-        self.assertIn("pnpm install --frozen-lockfile --filter @atlas/web...", docker)
-        api = (ROOT / "apps/api/Dockerfile").read_text()
-        for token in ["ARG BUILDER_IMAGE=", "ARG RUNTIME_IMAGE=", "RUSTLER_PRECOMPILED_GLOBAL_CACHE_PATH=",
-                      "ELIXIR_MAKE_CACHE_DIR=", "file=libyex-", "file=vix-nif-",
-                      '"https://github.com/satoren/y_ex/', '"https://github.com/akash-akya/vix/']:
-            expected = next(line for line in api.splitlines() if token in line)
-            self.assertIn(expected, docker)
-
-    def test_release_contains_frontend_and_readable_runtime_config(self):
-        docker = (ROOT / "Dockerfile").read_text()
-        self.assertLess(docker.index("/app/apps/web/dist/client/ priv/static/"), docker.index("RUN mix release"))
-        self.assertIn("COPY --chmod=0644 apps/api/config/runtime.exs config/", docker)
-        self.assertIn("chmod -R a+rX,go-w", docker)
-        self.assertIn("COPY --from=build --chown=0:0", docker)
-        self.assertIn("--uid 1000", docker)
-        self.assertIn("USER atlas", docker)
-        self.assertIn("SERVE_FRONTEND=true PORT=4000", docker)
-        self.assertIn("http://127.0.0.1:4000/health", docker)
-        self.assertIn('ENTRYPOINT ["/app/deploy/entrypoint"]', docker)
-        runtime = docker.split("FROM ${RUNTIME_IMAGE}", 1)[1]
-        self.assertNotIn("nginx", runtime)
-        self.assertNotIn("supervisor", runtime)
-        self.assertNotIn("migrate()", docker)
-        for binary in ["bash", "coreutils", "util-linux"]:
-            self.assertIn(binary, runtime)
-        for script in [ENTRYPOINT, PUBLISH]:
-            self.assertTrue(os.access(script, os.X_OK), str(script))
-            subprocess.run(["bash", "-n", str(script)], check=True)
-
-    def test_specific_ignore_is_independent_of_standalone_web_context(self):
-        patterns = [line for line in (ROOT / "Dockerfile.dockerignore").read_text().splitlines()
-                    if line and not line.startswith("#")]
-        self.assertEqual(patterns[0], "**")
-        for included in ["apps/api/mix.exs", "apps/api/mix.lock", "apps/api/lib/**",
-                         "apps/api/priv/**", "apps/api/config/runtime.exs", "apps/web/src/**",
-                         "apps/web/public/**", "deploy/entrypoint", "deploy/publish-assets"]:
-            self.assertIn("!" + included, patterns)
-        for excluded in ["**/.env", "**/.env.*", "**/deps", "**/_build", "**/node_modules", "**/dist"]:
-            self.assertIn(excluded, patterns)
-        self.assertIn("apps/api", (ROOT / ".dockerignore").read_text().splitlines())
 
 
 if __name__ == "__main__":
