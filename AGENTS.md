@@ -24,7 +24,7 @@ Atlas is one app: a collaborative, text-first RPG campaign manager.
 - Use pnpm for all JavaScript dependencies, scripts, and tools. Use the version pinned in `package.json`.
 - Use `pnpm exec` for installed tools and `pnpm dlx` for temporary tools. Do not use `npm`, `npm exec`, `npx`, Yarn, or Bun for these tasks.
 - Keep `pnpm-lock.yaml` as the only JavaScript dependency lockfile.
-- The Dockerfile may use npm only to install the pinned pnpm version globally.
+- Dockerfiles copy the pinned pnpm from `ghcr.io/pnpm/pnpm`. Do not install it with npm.
 
 ## Checks
 

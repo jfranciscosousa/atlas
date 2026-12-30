@@ -7,7 +7,8 @@ ARG RUNTIME_IMAGE=debian:trixie-slim
 FROM ${NODE_IMAGE} AS frontend
 
 ENV HUSKY=0
-RUN npm install --global pnpm@12.30.1
+COPY --from=ghcr.io/pnpm/pnpm:12.30.1 /opt/pnpm /opt/pnpm
+RUN ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/web/package.json apps/web/
