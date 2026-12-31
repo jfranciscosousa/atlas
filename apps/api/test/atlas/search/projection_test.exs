@@ -27,6 +27,7 @@ defmodule Atlas.Search.ProjectionTest do
 
   defp ids(actor, query, extra \\ %{}), do: Enum.map(search(actor, query, extra).hits, & &1.id)
 
+  # Search does not expose the index revision or unpublished index contents.
   defp section(id, name) do
     id = Ecto.UUID.dump!(id)
 
@@ -46,7 +47,7 @@ defmodule Atlas.Search.ProjectionTest do
   defp text(value), do: %{"type" => "text", "text" => value, "styles" => %{}}
   defp document(content), do: [%{paragraph("") | "content" => content}]
 
-  test "the DSL creates projections for every section and saves each revision", ctx do
+  test "the GM can find text saved in every section", ctx do
     note = Ash.create!(Note, %{campaign_id: ctx.campaign.id, title: "Folios"}, actor: ctx.gm)
     log = Ash.create!(PlayerLog, %{session_id: ctx.session.id}, actor: ctx.player)
 
@@ -60,9 +61,14 @@ defmodule Atlas.Search.ProjectionTest do
         name <- Atlas.RichText.sections(resource) do
       assert %{revision: 0, blocks: []} = section(id, name)
       save_section!(resource, id, name, [paragraph("Synchronizing #{name}")], actor)
-      assert %{revision: 1, words: words, blocks: [block]} = section(id, name)
-      assert "synchronizing" in words
-      assert "synchronizing" in block["words"]
+      assert %{revision: 1} = section(id, name)
+
+      hit = Enum.find(search(ctx.gm, "synchronizing", %{}).hits, &(&1.id == id))
+
+      assert %{section: ^name, blocks: [%{text: snippet}]} =
+               Enum.find(hit.sections, &(&1.section == name))
+
+      assert snippet == "Synchronizing #{name}"
     end
   end
 
@@ -145,9 +151,11 @@ defmodule Atlas.Search.ProjectionTest do
     assert String.ends_with?(snippets[late.id], "Moonwell")
   end
 
-  test "failed and stale saves leave the projection unchanged", ctx do
+  test "stale and forbidden saves leave the last saved text searchable", ctx do
     save_section!(Session, ctx.session.id, :log, [paragraph("Sapphire")], ctx.gm)
-    before = section(ctx.session.id, :log)
+    before = search(ctx.gm, "sapphire", %{})
+    assert [%{id: id}] = before.hits
+    assert id == ctx.session.id
 
     assert {:error, _} =
              save_section(Session, ctx.session.id, :log, [paragraph("Obsidian")], ctx.gm,
@@ -157,7 +165,7 @@ defmodule Atlas.Search.ProjectionTest do
     assert {:error, _} =
              save_section(Session, ctx.session.id, :log, [paragraph("Obsidian")], ctx.player)
 
-    assert section(ctx.session.id, :log) == before
+    assert search(ctx.gm, "sapphire", %{}) == before
     assert ids(ctx.gm, "obsidian") == []
   end
 
@@ -177,6 +185,7 @@ defmodule Atlas.Search.ProjectionTest do
     assert {:error, _} = Ash.update(changeset)
     assert %{revision: 0, blocks: []} = section(ctx.session.id, :log)
     assert Ash.get!(Session, ctx.session.id, actor: ctx.gm).log_revision == 0
+    # Search does not expose orphaned word rows.
     refute "rollbackword" in Atlas.Search.Reader.matching_words(["rollbackword"])
 
     assert {:error, :cancelled} =
@@ -197,7 +206,7 @@ defmodule Atlas.Search.ProjectionTest do
     assert ids(ctx.gm, "transactionword") == []
   end
 
-  test "restoring earlier JSON replaces the searchable revision", ctx do
+  test "saving earlier text replaces the current search hits", ctx do
     original = [paragraph("Sapphire")]
     save_section!(Session, ctx.session.id, :log, original, ctx.gm)
     save_section!(Session, ctx.session.id, :log, [paragraph("Obsidian")], ctx.gm)
@@ -207,7 +216,7 @@ defmodule Atlas.Search.ProjectionTest do
     assert ids(ctx.gm, "sapphire") == [ctx.session.id]
   end
 
-  test "mentions store references, and use current authorized labels after lifecycle changes",
+  test "search uses current mention labels only for readers of the note",
        ctx do
     note =
       Ash.create!(Note, %{campaign_id: ctx.campaign.id, title: "Sapphire", visibility: :everyone},
@@ -241,7 +250,7 @@ defmodule Atlas.Search.ProjectionTest do
     assert ids(ctx.player, "moonstone") == []
   end
 
-  test "current session and character names resolve without rewriting referring sections", ctx do
+  test "search finds a section by current session and character names", ctx do
     save_section!(
       Campaign,
       ctx.campaign.id,
@@ -268,7 +277,7 @@ defmodule Atlas.Search.ProjectionTest do
     assert ids(ctx.gm, "restricted") == [ctx.session.id]
   end
 
-  test "a character claim changes note and mention access without reindexing", ctx do
+  test "a character claim makes the character note and its mentions searchable", ctx do
     claimant = user("projection-claimant-#{Ecto.UUID.generate()}@projection.example.com")
 
     character =
@@ -299,7 +308,9 @@ defmodule Atlas.Search.ProjectionTest do
 
   test "a save from a partially selected record preserves other sections", ctx do
     save_section!(Session, ctx.session.id, :prep, [paragraph("Secretword")], ctx.gm)
-    prep = section(ctx.session.id, :prep)
+    prep = search(ctx.gm, "secretword", %{})
+    assert [%{id: id, sections: [%{section: :prep}]}] = prep.hits
+    assert id == ctx.session.id
 
     record =
       Session
@@ -315,11 +326,12 @@ defmodule Atlas.Search.ProjectionTest do
     )
     |> Ash.update!()
 
-    assert section(ctx.session.id, :prep) == prep
+    assert search(ctx.gm, "secretword", %{}) == prep
+    assert ids(ctx.player, "secretword") == []
     assert ids(ctx.player, "selectedword") == [ctx.session.id]
   end
 
-  test "word candidates keep no-common-trigram edits, Unicode and joined mention words", ctx do
+  test "search finds short typos, accents and words that include a mention", ctx do
     note =
       Ash.create!(Note, %{campaign_id: ctx.campaign.id, title: "bc", visibility: :everyone},
         actor: ctx.gm
@@ -342,7 +354,7 @@ defmodule Atlas.Search.ProjectionTest do
     assert ctx.session.id in ids(ctx.gm, "xcd")
   end
 
-  test "punctuation beside mentions does not require joined-word fallback", ctx do
+  test "search finds mentions next to punctuation and joined Unicode letters", ctx do
     note =
       Ash.create!(Note, %{campaign_id: ctx.campaign.id, title: "Sapphire", visibility: :everyone},
         actor: ctx.gm
@@ -358,6 +370,7 @@ defmodule Atlas.Search.ProjectionTest do
 
     id = Ecto.UUID.dump!(ctx.session.id)
 
+    # Search returns the same hits even if punctuation forces the slower fallback.
     refute Atlas.Repo.one!(
              from s in "search_sections",
                where: s.record_id == ^id and s.section == "log",
@@ -451,6 +464,7 @@ defmodule Atlas.Search.ProjectionTest do
 
     assert {:error, _} = Ash.create(create)
     assert ids(ctx.gm, "rollbacktitle") == []
+    # Search excludes records that do not exist, even if orphaned words remain.
     refute "rollbacktitle" in Atlas.Search.Reader.matching_words(["rollbacktitle"])
 
     note =
@@ -463,18 +477,13 @@ defmodule Atlas.Search.ProjectionTest do
 
     assert {:error, _} = Ash.update(rename, atomic_upgrade?: false)
     assert Ash.get!(Note, note.id, actor: ctx.gm).title == "Originaltitle"
-    note_id = Ecto.UUID.dump!(note.id)
-
-    assert Atlas.Repo.one!(
-             from t in "search_titles", where: t.record_id == ^note_id, select: t.title
-           ) == "Originaltitle"
-
     assert ids(ctx.gm, "originaltitle") == [note.id]
     assert ids(ctx.gm, "rollbacktitle") == []
   end
 
-  test "backfill reloads each parent under lock after its ID scan", ctx do
+  test "backfill keeps text saved while it runs", ctx do
     save_section!(Session, ctx.session.id, :log, [paragraph("Oldbackfill")], ctx.gm)
+    # The public backfill function has no hook for a write between scan and reload.
     handler = {__MODULE__, make_ref()}
     owner = self()
 
@@ -516,6 +525,7 @@ defmodule Atlas.Search.ProjectionTest do
 
     id = Ecto.UUID.dump!(ctx.session.id)
 
+    # An index limit can silently drop words. Search cannot report the full vocabulary count.
     assert Atlas.Repo.one!(
              from w in "search_words",
                where: w.record_id == ^id and w.section == "log",
@@ -526,7 +536,7 @@ defmodule Atlas.Search.ProjectionTest do
     assert ctx.session.id in ids(ctx.gm, "token13999")
   end
 
-  test "bulk create and atomic bulk rename maintain current projections", ctx do
+  test "bulk-created notes are searchable by their new titles after a bulk rename", ctx do
     result =
       Ash.bulk_create(
         [
@@ -542,6 +552,8 @@ defmodule Atlas.Search.ProjectionTest do
 
     assert result.status == :success
     note_ids = Enum.map(result.records, & &1.id)
+    assert [%{title: "Firsttitle"}] = search(ctx.gm, "firsttitle", %{}).hits
+    assert [%{title: "Secondtitle"}] = search(ctx.gm, "secondtitle", %{}).hits
 
     result =
       Note
@@ -554,17 +566,12 @@ defmodule Atlas.Search.ProjectionTest do
       )
 
     assert result.status == :success
-    stored_ids = Enum.map(note_ids, &Ecto.UUID.dump!/1)
-
-    assert Atlas.Repo.all(
-             from t in "search_titles", where: t.record_id in ^stored_ids, select: t.title
-           ) == ["Bulkrenamed", "Bulkrenamed"]
-
     assert ids(ctx.gm, "firsttitle") == []
+    assert ids(ctx.gm, "secondtitle") == []
     assert MapSet.new(ids(ctx.gm, "bulkrenamed")) == MapSet.new(note_ids)
   end
 
-  test "repeated joins reload locked current content rather than the manual action result", ctx do
+  test "joining again does not replace newer searchable character descriptions", ctx do
     save_section!(
       Character,
       ctx.character.id,
@@ -578,6 +585,7 @@ defmodule Atlas.Search.ProjectionTest do
       |> Ash.Query.for_read(:active, %{campaign_id: ctx.campaign.id}, actor: ctx.gm)
       |> Ash.read_one!()
 
+    # The public join action has no hook for a save after the manual read.
     handler = {__MODULE__, make_ref()}
     owner = self()
 

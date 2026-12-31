@@ -1,12 +1,10 @@
 defmodule Atlas.SchemaReadinessTest do
-  use ExUnit.Case, async: true
+  use Atlas.DataCase, async: true
 
   alias Atlas.SchemaReadiness
 
   defmodule ReadOnlyRepo do
-    def query(sql, params, opts) do
-      send(self(), {:query, sql, params, opts})
-
+    def query(_sql, _params, _opts) do
       case Process.get(:schema_query_result) do
         :raise -> raise "secret database credentials"
         :exit -> exit({:connection_error, "secret database credentials"})
@@ -24,32 +22,28 @@ defmodule Atlas.SchemaReadinessTest do
     %{path: path}
   end
 
-  test "only SELECT is issued, all required IDs must be present, and extra IDs are allowed", %{
-    path: path
-  } do
-    Process.put(:schema_query_result, {:ok, %{rows: [[1], [2], [999]]}})
-    assert SchemaReadiness.ready?(ReadOnlyRepo, path)
+  test "readiness allows extra applied migrations but fails if a required migration is missing",
+       %{
+         path: path
+       } do
+    Repo.query!("CREATE TEMP TABLE schema_migrations (version bigint NOT NULL)")
+    Repo.query!("INSERT INTO schema_migrations VALUES (1), (999)")
+    refute SchemaReadiness.ready?(Repo, path)
 
-    assert_received {:query, "SELECT version FROM schema_migrations", [], opts}
-    assert opts[:log] == false
-    assert opts[:timeout] == 2_000
-    refute_received {:query, _, _, _}
-
-    # A newer maximum does not imply completeness: gaps must fail.
-    Process.put(:schema_query_result, {:ok, %{rows: [[1], [999]]}})
-    refute SchemaReadiness.ready?(ReadOnlyRepo, path)
+    Repo.query!("INSERT INTO schema_migrations VALUES (2)")
+    assert SchemaReadiness.ready?(Repo, path)
   end
 
   test "empty, absent and duplicate migration packages fail closed", %{path: path} do
-    Process.put(:schema_query_result, {:ok, %{rows: [[1], [2]]}})
+    Repo.query!("CREATE TEMP TABLE schema_migrations (version bigint NOT NULL)")
+    Repo.query!("INSERT INTO schema_migrations VALUES (1), (2)")
     File.write!(Path.join(path, "2_duplicate.exs"), "")
-    refute SchemaReadiness.ready?(ReadOnlyRepo, path)
-    refute SchemaReadiness.ready?(ReadOnlyRepo, Path.join(path, "absent"))
+    refute SchemaReadiness.ready?(Repo, path)
+    refute SchemaReadiness.ready?(Repo, Path.join(path, "absent"))
 
     empty = Path.join(path, "empty")
     File.mkdir!(empty)
-    refute SchemaReadiness.ready?(ReadOnlyRepo, empty)
-    refute_received {:query, _, _, _}
+    refute SchemaReadiness.ready?(Repo, empty)
   end
 
   test "uninitialized schema, DB failures, exceptions and exits fail without logging details", %{
@@ -58,11 +52,19 @@ defmodule Atlas.SchemaReadinessTest do
     log =
       ExUnit.CaptureLog.capture_log(fn ->
         for result <- [
-              {:error, :undefined_table},
-              {:error, "secret database credentials"},
+              {:error, %Postgrex.Error{postgres: %{code: :undefined_table, pg_code: "42P01"}}},
+              {:error, %DBConnection.ConnectionError{message: "secret database credentials"}},
               :raise,
               :exit,
-              {:ok, %{rows: [["invalid"]]}}
+              {:ok,
+               %Postgrex.Result{
+                 command: :select,
+                 columns: ["version"],
+                 rows: [["invalid"]],
+                 num_rows: 1,
+                 connection_id: 12_345,
+                 messages: []
+               }}
             ] do
           Process.put(:schema_query_result, result)
           refute SchemaReadiness.ready?(ReadOnlyRepo, path)

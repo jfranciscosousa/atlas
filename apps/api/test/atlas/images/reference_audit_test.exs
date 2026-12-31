@@ -49,8 +49,17 @@ defmodule Atlas.Images.ReferenceAuditTest do
     assert example["image_id"] == other.id
   end
 
-  test "the audit deletes nothing", ctx do
+  test "the audit reports the same drift on a repeat run without repairing or deleting it", ctx do
     other = uploaded_image(ctx.gm)
+    kept = uploaded_image(ctx.gm)
+
+    save_section!(
+      Atlas.Content.Note,
+      ctx.note.id,
+      :body,
+      [image_block(ctx.image), image_block(kept, "kept")],
+      ctx.gm
+    )
 
     sql!(
       "INSERT INTO image_references (image_id, owner_table, owner_id, owner_column) VALUES ($1, 'notes', $2, 'body_json')",
@@ -58,11 +67,15 @@ defmodule Atlas.Images.ReferenceAuditTest do
     )
 
     sql!("DELETE FROM image_references WHERE image_id = $1", [Ecto.UUID.dump!(ctx.image.id)])
-    before = sql!("SELECT count(*) FROM image_references", []).rows
+    assert %{missing: %{count: 1}, stale: %{count: 1}} = first = ReferenceAudit.run()
+    assert ReferenceAudit.run() == first
 
-    ReferenceAudit.run()
+    assert %{body_revision: 2} = Ash.get!(Atlas.Content.Note, ctx.note.id, actor: ctx.gm)
 
-    assert sql!("SELECT count(*) FROM image_references", []).rows == before
+    for image <- [ctx.image, other, kept] do
+      assert %{id: id} = Ash.get!(Atlas.Images.Image, image.id, actor: ctx.gm)
+      assert id == image.id
+    end
   end
 
   test "the job logs an error for a missing row and a warning for a stale row, and succeeds",

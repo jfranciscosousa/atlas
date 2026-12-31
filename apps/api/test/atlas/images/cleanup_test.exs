@@ -18,8 +18,9 @@ defmodule Atlas.Images.CleanupTest do
     %{gm: gm, campaign: campaign, note: note, session: session}
   end
 
-  defp stored?(image),
-    do: Ash.get(Image, image.id, authorize?: false, not_found_error?: false) != {:ok, nil}
+  defp stored?(image, actor) do
+    match?(%Image{}, Ash.get!(Image, image.id, actor: actor, not_found_error?: false))
+  end
 
   defp file?(image) do
     url = Atlas.Storage.signed_url(image.storage_key)
@@ -33,7 +34,7 @@ defmodule Atlas.Images.CleanupTest do
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
 
     assert :ok = Cleanup.perform(%Oban.Job{})
-    refute stored?(image)
+    refute stored?(image, ctx.gm)
     refute file?(image)
     assert :ok = Cleanup.perform(%Oban.Job{})
 
@@ -41,19 +42,23 @@ defmodule Atlas.Images.CleanupTest do
              save_section(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
   end
 
-  test "keeps recent uploads and images referenced by nested blocks in archived notes", ctx do
+  test "keeps recent uploads that no section uses", ctx do
     recent = uploaded_image(ctx.gm, false)
-    referenced = uploaded_image(ctx.gm)
-    blocks = [Map.put(paragraph("Parent"), "children", [image_block(referenced)])]
+
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    assert stored?(recent, ctx.gm)
+    assert file?(recent)
+  end
+
+  test "keeps images in nested blocks of archived notes", ctx do
+    image = uploaded_image(ctx.gm)
+    blocks = [Map.put(paragraph("Parent"), "children", [image_block(image)])]
     save_section!(Atlas.Content.Note, ctx.note.id, :body, blocks, ctx.gm)
     ctx.note |> Ash.Changeset.for_update(:archive, %{}, actor: ctx.gm) |> Ash.update!()
 
     assert :ok = Cleanup.perform(%Oban.Job{})
-
-    for image <- [recent, referenced] do
-      assert stored?(image)
-      assert file?(image)
-    end
+    assert stored?(image, ctx.gm)
+    assert file?(image)
   end
 
   test "keeps shared images until the last reference is removed, including GM-only prep", ctx do
@@ -62,12 +67,12 @@ defmodule Atlas.Images.CleanupTest do
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [image_block(image)], ctx.gm)
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
     assert :ok = Cleanup.perform(%Oban.Job{})
-    assert stored?(image)
+    assert stored?(image, ctx.gm)
     assert file?(image)
 
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [], ctx.gm)
     assert :ok = Cleanup.perform(%Oban.Job{})
-    refute stored?(image)
+    refute stored?(image, ctx.gm)
     refute file?(image)
   end
 
@@ -80,7 +85,7 @@ defmodule Atlas.Images.CleanupTest do
 
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
     assert :ok = Cleanup.perform(%Oban.Job{})
-    assert stored?(image)
+    assert stored?(image, ctx.gm)
     assert file?(image)
 
     Repo.query!("DELETE FROM rich_text_checkpoints WHERE record_id = $1", [
@@ -88,7 +93,7 @@ defmodule Atlas.Images.CleanupTest do
     ])
 
     assert :ok = Cleanup.perform(%Oban.Job{})
-    refute stored?(image)
+    refute stored?(image, ctx.gm)
     refute file?(image)
   end
 
@@ -112,9 +117,9 @@ defmodule Atlas.Images.CleanupTest do
 
     assert :ok = Cleanup.perform(%Oban.Job{})
 
-    assert stored?(nested)
-    assert stored?(top)
-    for image <- unused, do: refute(stored?(image))
+    assert stored?(nested, ctx.gm)
+    assert stored?(top, ctx.gm)
+    for image <- unused, do: refute(stored?(image, ctx.gm))
   end
 
   test "one run keeps images held by live sections of several resources and deletes the rest",
@@ -132,12 +137,12 @@ defmodule Atlas.Images.CleanupTest do
     assert :ok = Cleanup.perform(%Oban.Job{})
 
     for image <- [in_note, in_log, in_prep] do
-      assert stored?(image)
+      assert stored?(image, ctx.gm)
       assert file?(image)
     end
 
     for image <- unused do
-      refute stored?(image)
+      refute stored?(image, ctx.gm)
       refute file?(image)
     end
   end
@@ -146,7 +151,7 @@ defmodule Atlas.Images.CleanupTest do
     image = uploaded_image(ctx.gm)
     assert :ok = Atlas.Storage.delete(image.storage_key)
     assert :ok = Cleanup.perform(%Oban.Job{})
-    refute stored?(image)
+    refute stored?(image, ctx.gm)
   end
 
   test "storage failures keep metadata for a retry", ctx do
@@ -158,10 +163,10 @@ defmodule Atlas.Images.CleanupTest do
     on_exit(fn -> File.rmdir(path) end)
 
     assert {:error, :eperm} = Cleanup.perform(%Oban.Job{})
-    assert stored?(image)
+    assert stored?(image, ctx.gm)
     File.rmdir!(path)
     assert :ok = Cleanup.perform(%Oban.Job{})
-    refute stored?(image)
+    refute stored?(image, ctx.gm)
   end
 
   test "the job is scheduled" do
