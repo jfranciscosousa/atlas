@@ -39,7 +39,7 @@ defmodule AtlasWeb.RpcHelpers do
   end
 
   def rpc(conn, action, params, status \\ 200) do
-    {session, token} = csrf(conn)
+    {session, token} = rpc_session(conn)
 
     session
     |> recycle()
@@ -47,6 +47,18 @@ defmodule AtlasWeb.RpcHelpers do
     |> put_req_header("x-csrf-token", token)
     |> post("/rpc/run", Map.put(params, :action, action))
     |> json_response(status)
+  end
+
+  # One session answer serves every RPC of a test that starts from the same cookies, as in a browser
+  # tab. The server still checks the cookies and the token on each RPC.
+  defp rpc_session(conn) do
+    key = {__MODULE__, conn.req_headers, conn.req_cookies, conn.resp_cookies}
+
+    with nil <- Process.get(key) do
+      session = csrf(conn)
+      Process.put(key, session)
+      session
+    end
   end
 
   def upload(conn, binary, status \\ 201) do
