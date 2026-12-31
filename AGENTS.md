@@ -52,9 +52,9 @@ before manual checks, browser use or sign-in. Use `scripts/browser` for browser 
 Every behavior change and bug fix is test-driven. Before you write or change a test, or the code it
 covers, read `.agents/skills/tdd/SKILL.md` with its `tests.md` and `mocking.md`, and obey every rule.
 
-1. **Seams**: list the public boundaries you will test at, with what each one catches and misses.
-   Wait until the user confirms them. Seams that the task or spec already names are confirmed. A
-   delegated agent without confirmed seams returns its list to the parent and stops.
+1. **Seams**: name the public boundary you will test at. Use an approved seam from the list below, or
+   one that the task or spec names. For any other seam, state what it catches and misses, and wait
+   until the user confirms it. A delegated agent returns that question to its parent and stops.
 2. **Red**: write one test. Run it and see it fail because the behavior is missing.
 3. **Green**: write only the code that passes that test. Then start the next test.
 4. **Evidence**: report each new test with its red failure and its green result. If you wrote code
@@ -62,6 +62,16 @@ covers, read `.agents/skills/tdd/SKILL.md` with its `tests.md` and `mocking.md`,
 
 A change without behavior, such as config, wiring, types or generated code, gets no new test. Name
 that reason in the report. Do browser checks after the behavior is green.
+
+Approved seams:
+
+- **API**: HTTP endpoints, `/rpc/run`, MCP tools, websocket channels, received emails, Ash actions
+  called with an actor, Oban job `perform`, Mix tasks, and public functions of domain modules.
+- **Web**: exported functions and hooks, route objects, and rendered output.
+- **Scripts**: the command line and exported functions.
+- **Boundaries to fake**: external HTTP services, the AI provider, browser APIs, and the clock.
+
+A `@doc false` function is not a public function.
 
 These rules apply to Atlas tests:
 
