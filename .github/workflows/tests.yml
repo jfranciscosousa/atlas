@@ -106,7 +106,7 @@ jobs:
         id: beam
         with:
           elixir-version: "1.20.5"
-          otp-version: "29.2"
+          otp-version: "29.2.1"
           version-type: strict
 
       - name: Restore Mix cache
