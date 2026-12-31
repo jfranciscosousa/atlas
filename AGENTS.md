@@ -49,9 +49,29 @@ before manual checks, browser use or sign-in. Use `scripts/browser` for browser 
 
 ## Tests
 
+Every behavior change and bug fix is test-driven. Before you write or change a test, or the code it
+covers, read `.agents/skills/tdd/SKILL.md` with its `tests.md` and `mocking.md`, and obey every rule.
+
+1. **Seams**: list the public boundaries you will test at, with what each one catches and misses.
+   Wait until the user confirms them. Seams that the task or spec already names are confirmed. A
+   delegated agent without confirmed seams returns its list to the parent and stops.
+2. **Red**: write one test. Run it and see it fail because the behavior is missing.
+3. **Green**: write only the code that passes that test. Then start the next test.
+4. **Evidence**: report each new test with its red failure and its green result. If you wrote code
+   before its test, say so.
+
+A change without behavior, such as config, wiring, types or generated code, gets no new test. Name
+that reason in the report. Do browser checks after the behavior is green.
+
+These rules apply to Atlas tests:
+
 - A test must fail when our code has a plausible bug. Test behavior. Do not test wording, config
   values, types, library behavior, or that a removed feature is gone.
 - Before you add a test, search for one that already covers the behavior. Extend it if you can.
+- Observe results through the interface that callers use. Read tables, process state or source text
+  only when no interface can show the behavior, and state that reason in a comment.
+- Surface coverage tests list the public contract. They are required by the rules below, and they
+  are not implementation-coupled.
 - Keep a wording test only when losing the text can leak secrets, such as the warning before a tool
   publishes text to players.
 

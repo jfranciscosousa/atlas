@@ -15,7 +15,7 @@ Do only the work the user authorized. Opening a PR does not authorize merging. M
 
 ## Verify the current head
 
-- Review the diff against the request and repository rules. Investigate failures with `ci_logs`. Use `ci_rerun` only for confirmed transient failures.
+- Review the diff against the request and repository rules. Check every changed test against the `tdd` skill: a confirmed seam, a seen red failure, and none of its anti-patterns. Treat a violation as a blocker. Investigate failures with `ci_logs`. Use `ci_rerun` only for confirmed transient failures.
 - For authorized fixes, address the cause, run focused checks and push. Update the branch from `origin/master` only if needed. After any push, read the new `headSha` and repeat verification. Never reuse earlier results.
 - To monitor, or when requested work waits on checks or reviews, finish branch updates first. Call `watch_pull_request` and end the turn. Do not poll. On wake, inspect the new state without starting another watch. A notification does not authorize a merge.
 - Delegated children never watch. Hand back to the parent with a final line: `PR <full URL>, head <SHA>, checks and reviews <state>.`
