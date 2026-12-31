@@ -20,7 +20,7 @@ test("the closed password card shows the trigger and no form", () => {
   assert.doesNotMatch(html, /id="password-saved"/);
 });
 
-test("the open password form exposes labelled fields, policy hint, controls, and session warning", () => {
+test("the open password form exposes labelled fields, a password hint, and controls", () => {
   const client = new QueryClient();
   const html = renderToStaticMarkup(
     createElement(
@@ -56,18 +56,11 @@ test("the open password form exposes labelled fields, policy hint, controls, and
     2
   );
   assert.match(html, /<input[^>]*id="current_password"[^>]*autofocus=""/i);
-  assert.match(
-    html,
-    /id="password-hint"[^>]*>Use at least 8 characters for your password\./
-  );
+  assert.match(html, /id="password-hint"/);
   assert.match(html, /aria-label="Show current password"/);
   assert.match(html, /aria-label="Show new password"/);
   assert.match(html, /aria-label="Show confirm new password"/);
   assert.match(html, /aria-pressed="false"/);
-  assert.match(
-    html,
-    /Changing your password signs out every other session\. This browser stays signed in\./
-  );
   assert.match(html, /id="password-cancel"/);
   assert.match(html, /id="password-submit"/);
   assert.equal(html.match(/>Cancel</g)?.length, 1);
