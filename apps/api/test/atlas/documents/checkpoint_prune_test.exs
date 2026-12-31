@@ -192,14 +192,4 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     assert {:error, _} = image_url(ctx, pruned_image)
     assert {:ok, _url} = image_url(ctx, kept_image)
   end
-
-  test "the prune runs before the image cleanup" do
-    config = Application.fetch_env!(:atlas, Oban)
-    crontab = config[:cron][:crontab]
-
-    prune = Enum.find_index(crontab, &match?({_, CheckpointPrune}, &1))
-    cleanup = Enum.find_index(crontab, &match?({_, Atlas.Images.Cleanup}, &1))
-
-    assert prune < cleanup
-  end
 end

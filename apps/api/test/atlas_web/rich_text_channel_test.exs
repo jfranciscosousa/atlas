@@ -880,20 +880,14 @@ defmodule AtlasWeb.RichTextChannelTest do
 
     test "an idle reader stays present as the presence clock advances", ctx do
       gm = joined(ctx.gm, ctx.ref)
-      _ann = joined(ctx.ann, ctx.ref, [gm])
+      ann = joined(ctx.ann, ctx.ref, [gm])
       assert {id, first_clock, _} = presence_of(awareness_entries(), "Ann")
-      join_ref = gm.join_ref
 
-      assert_receive %Phoenix.Socket.Message{
-                       join_ref: ^join_ref,
-                       event: "yjs",
-                       payload: {:binary, <<1, _::binary>> = frame}
-                     },
-                     12_000
+      # Stands in for the timer, which takes seconds to fire.
+      send(ann.channel_pid, :heartbeat)
+      settle([gm, ann])
 
-      assert {:ok, [{^id, next_clock, %{"user" => %{"name" => "Ann"}}}]} =
-               Awareness.decode_frame(frame)
-
+      assert [{^id, next_clock, %{"user" => %{"name" => "Ann"}}}] = awareness_entries()
       assert next_clock > first_clock
     end
 
