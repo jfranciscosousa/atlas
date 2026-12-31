@@ -64,10 +64,11 @@ defmodule AtlasWeb.CheckpointRpcTest do
     })
   end
 
-  defp text(record, section) do
-    record
-    |> Map.fetch!(Atlas.RichText.json_attribute(section))
-    |> PlainText.render()
+  defp prep_text(ctx) do
+    assert %{"success" => true, "data" => %{"prepJson" => json}} =
+             rpc(ctx.gm, "get_session", %{getBy: %{id: ctx.session.id}, fields: ["prepJson"]})
+
+    PlainText.render(json)
   end
 
   test "the GM lists, reads and restores a section's history in the app and through MCP", ctx do
@@ -127,8 +128,7 @@ defmodule AtlasWeb.CheckpointRpcTest do
                expectedRevision: 2
              })
 
-    saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm_user)
-    assert text(saved, :prep) == "First"
+    assert prep_text(ctx) == "First"
 
     assert %{"success" => true, "data" => %{"checkpoints" => [second, previous]}} =
              app(ctx.gm, "list_checkpoints", "session", ctx.session.id, "prep")
@@ -142,8 +142,7 @@ defmodule AtlasWeb.CheckpointRpcTest do
                expected_revision: 3
              })
 
-    saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm_user)
-    assert text(saved, :prep) == "Second"
+    assert prep_text(ctx) == "Second"
   end
 
   test "a player cannot list, read or restore the history of a section they cannot edit", ctx do
@@ -170,8 +169,7 @@ defmodule AtlasWeb.CheckpointRpcTest do
       assert message == "is not a section that exists and that you may change"
     end
 
-    saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm_user)
-    assert text(saved, :prep) == "Now"
+    assert prep_text(ctx) == "Now"
   end
 
   test "restoring a missing checkpoint names the missing checkpoint", ctx do
@@ -183,8 +181,7 @@ defmodule AtlasWeb.CheckpointRpcTest do
              })
 
     assert message == "has no such checkpoint"
-    saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm_user)
-    assert text(saved, :prep) == "Now"
+    assert prep_text(ctx) == "Now"
   end
 
   test "a player who may edit a section lists and reads its history", ctx do

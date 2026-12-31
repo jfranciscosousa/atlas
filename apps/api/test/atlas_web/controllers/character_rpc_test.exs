@@ -170,7 +170,7 @@ defmodule AtlasWeb.CharacterRpcTest do
              })
   end
 
-  test "a player cannot read a hidden GM note, and non-members cannot list players", ctx do
+  test "a player cannot read the GM's new note", ctx do
     assert %{"data" => %{"token" => token}} = invite(ctx)
     assert %{"success" => true} = join(ctx.player, token)
 
@@ -187,6 +187,11 @@ defmodule AtlasWeb.CharacterRpcTest do
              })
 
     assert not_found?(rpc(ctx.player, "get_note", %{getBy: %{id: note_id}, fields: ["id"]}))
+  end
+
+  test "a non-member cannot create a note or list the characters", ctx do
+    assert %{"data" => %{"token" => token}} = invite(ctx)
+    assert %{"success" => true} = join(ctx.player, token)
 
     refute rpc(ctx.stranger, "create_note", %{
              input: %{campaignId: ctx.campaign_id, title: "Mine"},
