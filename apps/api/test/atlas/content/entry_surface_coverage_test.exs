@@ -24,7 +24,7 @@ defmodule Atlas.Content.EntrySurfaceCoverageTest do
     archive_entry: "entry_rpc_test.exs: a player cannot write, a non-member reads nothing",
     restore_entry: "entry_rpc_test.exs: a player cannot write, a non-member reads nothing",
     list_entries: "entry_rpc_test.exs: list and get show the same to the player",
-    get_entry: "entry_rpc_test.exs: a player cannot read a hidden or archived entry by ID"
+    get_entry: "entry_rpc_test.exs: a player cannot read a hidden entry by ID, archived or not"
   }
 
   # Each MCP tool that runs an action of Entry. The tools on other resources that read entries,

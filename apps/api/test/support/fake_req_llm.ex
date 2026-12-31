@@ -8,12 +8,7 @@ defmodule Atlas.FakeReqLLM do
 
     # Like ReqLLM without an API key.
     if prompt =~ "NO KEY",
-      do:
-        raise(
-          Ash.Error.Invalid.exception(
-            errors: [Ash.Error.Unknown.UnknownError.exception(error: "no key")]
-          )
-        )
+      do: raise(ReqLLM.Error.Invalid.Parameter.exception(parameter: "no key"))
 
     conflicts = if prompt =~ "CONFLICT", do: ["Ann and the GM disagree."], else: []
 
