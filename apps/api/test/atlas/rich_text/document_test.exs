@@ -8,7 +8,16 @@ defmodule Atlas.RichText.DocumentTest do
 
   defp cast(value), do: Ash.Type.cast_input(Document, value, [])
 
-  test "accepts a native block array with nesting, links, styles and tables" do
+  defp image do
+    %{
+      "id" => "i",
+      "type" => "image",
+      "props" => %{"url" => "atlas-image:#{@image_id}", "caption" => nil},
+      "children" => []
+    }
+  end
+
+  test "accepts blocks with nesting, links, styles, tables and images" do
     doc = [
       paragraph("hello"),
       %{
@@ -34,16 +43,14 @@ defmodule Atlas.RichText.DocumentTest do
         },
         "children" => []
       },
-      %{
-        "id" => "i",
-        "type" => "image",
-        "props" => %{"url" => "atlas-image:#{@image_id}", "caption" => nil},
-        "children" => []
-      }
+      image()
     ]
 
     assert {:ok, ^doc} = cast(doc)
-    assert Document.image_ids(doc) == [@image_id]
+  end
+
+  test "finds the stored image ID inside nested blocks" do
+    assert Document.image_ids([%{paragraph("Parent") | "children" => [image()]}]) == [@image_id]
   end
 
   test "rejects structure the editor never produces" do
@@ -75,7 +82,7 @@ defmodule Atlas.RichText.DocumentTest do
     end
   end
 
-  test "an error names the place of the fault and the allowed values" do
+  test "a style error identifies the nested inline text and suggests allowed styles" do
     nested = %{
       paragraph("outer")
       | "children" => [
@@ -90,17 +97,26 @@ defmodule Atlas.RichText.DocumentTest do
     }
 
     assert {:error, message} = cast([paragraph("fine"), nested])
-    assert message =~ ~s(blocks[1].children[0].content[1]: text style "shiny" is not allowed)
-    assert message =~ "use bold, italic"
 
-    assert {:error, message} = cast([%{paragraph("x") | "type" => "video"}])
-    assert message =~ ~s(blocks[0]: block type "video" is not allowed; use paragraph, heading)
+    for value <- ["blocks[1].children[0].content[1]", "shiny", "bold", "italic"] do
+      assert message =~ value
+    end
   end
 
-  test "rejects documents that are too deep or too large" do
+  test "a block type error identifies the block and suggests allowed types" do
+    assert {:error, message} = cast([%{paragraph("x") | "type" => "video"}])
+
+    for value <- ["blocks[0]", "video", "paragraph", "heading"] do
+      assert message =~ value
+    end
+  end
+
+  test "rejects blocks nested beyond the allowed depth" do
     deep = Enum.reduce(1..9, paragraph("leaf"), &%{paragraph("n#{&1}") | "children" => [&2]})
     assert {:error, _} = cast([deep])
+  end
 
+  test "rejects a section larger than the storage limit" do
     big = [paragraph(String.duplicate("a", 1_000_001))]
     assert {:error, _} = cast(big)
   end

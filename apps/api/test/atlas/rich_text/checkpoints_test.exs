@@ -4,10 +4,8 @@ defmodule Atlas.RichText.CheckpointsTest do
 
   import Atlas.Fixtures
 
-  alias Atlas.Documents.{Checkpoint, CheckpointJob, Doc}
+  alias Atlas.Documents.CheckpointJob
   alias Atlas.RichText.{Checkpoints, Collab, PlainText}
-
-  require Ash.Query
 
   setup do
     gm = user()
@@ -26,30 +24,26 @@ defmodule Atlas.RichText.CheckpointsTest do
     Map.merge(%{kind: kind, id: id, section: section}, extra)
   end
 
-  defp doc(target) do
-    Doc
-    |> Ash.Query.filter(
-      kind == ^target.kind and record_id == ^target.id and
-        section == ^Atom.to_string(target.section)
-    )
-    |> Ash.read_one!(authorize?: false)
-  end
-
+  # The editor cannot set past edit or checkpoint times.
   defp set_times(target, edited_at, checkpointed_at) do
     Repo.query!(
-      "UPDATE rich_text_docs SET edited_at = $1, checkpointed_at = $2 WHERE id = $3",
-      [edited_at, checkpointed_at, Ecto.UUID.dump!(doc(target).id)]
+      """
+      UPDATE rich_text_docs SET edited_at = $1, checkpointed_at = COALESCE($2, checkpointed_at)
+      WHERE kind = $3 AND record_id = $4 AND section = $5
+      """,
+      [
+        edited_at,
+        checkpointed_at,
+        target.kind,
+        Ecto.UUID.dump!(target.id),
+        to_string(target.section)
+      ]
     )
   end
 
-  defp checkpoints(target) do
-    Checkpoint
-    |> Ash.Query.filter(
-      kind == ^target.kind and record_id == ^target.id and
-        section == ^Atom.to_string(target.section)
-    )
-    |> Ash.Query.sort(revision: :asc)
-    |> Ash.read!(authorize?: false)
+  defp history(%{gm: gm, session: session}) do
+    {:ok, %{checkpoints: checkpoints}} = Checkpoints.list(gm, args("session", session.id, :prep))
+    checkpoints
   end
 
   defp text(record, section) do
@@ -86,8 +80,7 @@ defmodule Atlas.RichText.CheckpointsTest do
                section: "prep"
              })
 
-    assert [checkpoint] = checkpoints(ctx.target)
-    assert checkpoint.revision == 1
+    assert [%{revision: 1}] = history(ctx)
   end
 
   test "creates one checkpoint after 30 seconds without edits", ctx do
@@ -97,12 +90,16 @@ defmodule Atlas.RichText.CheckpointsTest do
     set_times(ctx.target, DateTime.add(now, -31, :second), DateTime.add(now, -31, :second))
 
     assert {:ok, :created} = Checkpoints.sweep(ctx.target, now)
-    assert [checkpoint] = checkpoints(ctx.target)
-    assert checkpoint.revision == 1
-    assert PlainText.render(checkpoint.json) == "First"
+    assert [%{revision: 1, id: id}] = history(ctx)
+
+    assert {:ok, %{blocks: [%{"content" => [%{"text" => "First"}]}]}} =
+             Checkpoints.read(
+               ctx.gm,
+               args("session", ctx.session.id, :prep, %{checkpoint_id: id})
+             )
 
     assert {:ok, :none} = Checkpoints.sweep(ctx.target, now)
-    assert [_] = checkpoints(ctx.target)
+    assert [%{id: ^id}] = history(ctx)
   end
 
   test "waits while edits are recent, and saves every 5 minutes of editing", ctx do
@@ -114,8 +111,7 @@ defmodule Atlas.RichText.CheckpointsTest do
 
     set_times(ctx.target, now, DateTime.add(now, -301, :second))
     assert {:ok, :created} = Checkpoints.sweep(ctx.target, now)
-    assert [checkpoint] = checkpoints(ctx.target)
-    assert checkpoint.revision == 1
+    assert [%{revision: 1}] = history(ctx)
   end
 
   defp save_text!(ctx, text) do
@@ -124,7 +120,7 @@ defmodule Atlas.RichText.CheckpointsTest do
 
   test "identical content at a new revision makes no second checkpoint, but marks it done", ctx do
     save_text!(ctx, "Same")
-    assert {:ok, %Checkpoint{revision: 1}} = Checkpoints.create(ctx.target)
+    assert {:ok, %{revision: 1}} = Checkpoints.create(ctx.target)
 
     # Type and undo: revision 2 holds the same JSON as revision 1.
     save_text!(ctx, "Same")
@@ -134,33 +130,43 @@ defmodule Atlas.RichText.CheckpointsTest do
     set_times(ctx.target, DateTime.add(now, -31, :second), DateTime.add(now, -31, :second))
 
     assert {:ok, :none} = Checkpoints.sweep(ctx.target, now)
-    assert [%{revision: 1}] = checkpoints(ctx.target)
+    assert [%{revision: 1}] = history(ctx)
 
-    marked = doc(ctx.target)
-    assert marked.checkpointed_revision == 2
-    assert DateTime.diff(marked.checkpointed_at, now, :second) == 0
-
+    set_times(ctx.target, now, nil)
     assert {:ok, :none} = Checkpoints.sweep(ctx.target, now)
+
+    save_text!(ctx, "Different")
+    next_edit = DateTime.add(now, 280, :second)
+    set_times(ctx.target, next_edit, nil)
+    assert {:ok, {:wait, 20}} = Checkpoints.sweep(ctx.target, next_edit)
   end
 
   test "create skips the same revision and identical content at a later revision", ctx do
     save_text!(ctx, "Same")
-    assert {:ok, %Checkpoint{revision: 1}} = Checkpoints.create(ctx.target)
+    assert {:ok, %{revision: 1}} = Checkpoints.create(ctx.target)
     assert {:ok, :none} = Checkpoints.create(ctx.target)
     save_text!(ctx, "Same")
 
     assert {:ok, :none} = Checkpoints.create(ctx.target)
-    assert [_] = checkpoints(ctx.target)
-    assert doc(ctx.target).checkpointed_revision == 2
+    assert [%{revision: 1}] = history(ctx)
+
+    now = DateTime.utc_now()
+    set_times(ctx.target, now, now)
+    assert {:ok, :none} = Checkpoints.sweep(ctx.target, now)
   end
 
-  test "A, B, A keeps three checkpoints", ctx do
+  test "a section can return to older text and keep all three checkpoints", ctx do
     for text <- ["A", "B", "A"] do
       save_text!(ctx, text)
-      assert {:ok, %Checkpoint{}} = Checkpoints.create(ctx.target)
+      assert {:ok, %{id: _}} = Checkpoints.create(ctx.target)
     end
 
-    assert [%{revision: 1}, %{revision: 2}, %{revision: 3}] = checkpoints(ctx.target)
+    assert [
+             %{revision: 3, preview: "A"},
+             %{revision: 2, preview: "B"},
+             %{revision: 1, preview: "A"}
+           ] =
+             history(ctx)
   end
 
   test "restoring the newest checkpoint's own content makes no duplicate snapshot", ctx do
@@ -176,7 +182,7 @@ defmodule Atlas.RichText.CheckpointsTest do
     saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm)
     assert text(saved, :prep) == "First"
     assert saved.prep_revision == 2
-    assert [%{revision: 1}] = checkpoints(ctx.target)
+    assert [%{revision: 1}] = history(ctx)
   end
 
   test "restoring an older checkpoint still saves a different current text", ctx do
@@ -192,8 +198,13 @@ defmodule Atlas.RichText.CheckpointsTest do
                args("session", ctx.session.id, :prep, %{checkpoint_id: older.id})
              )
 
-    assert [%{revision: 1}, %{revision: 2}, %{revision: 3} = snapshot] = checkpoints(ctx.target)
-    assert PlainText.render(snapshot.json) == "C"
+    assert [%{revision: 3, id: before_restore}, %{revision: 2}, %{revision: 1}] = history(ctx)
+
+    assert {:ok, %{blocks: [%{"content" => [%{"text" => "C"}]}]}} =
+             Checkpoints.read(
+               ctx.gm,
+               args("session", ctx.session.id, :prep, %{checkpoint_id: before_restore})
+             )
   end
 
   test "a restore marks the new revision done, so the sweep stores no copy of the restored text",
@@ -211,37 +222,35 @@ defmodule Atlas.RichText.CheckpointsTest do
     saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm)
     assert text(saved, :prep) == "A"
     assert saved.prep_revision == 3
-    assert [%{revision: 1}, %{revision: 2}] = checkpoints(ctx.target)
-    assert doc(ctx.target).checkpointed_revision == 3
+    assert [%{revision: 2}, %{revision: 1}] = history(ctx)
 
     now = DateTime.utc_now()
-    set_times(ctx.target, DateTime.add(now, -31, :second), DateTime.add(now, -31, :second))
+    set_times(ctx.target, now, now)
     assert {:ok, :none} = Checkpoints.sweep(ctx.target, now)
-    assert [%{revision: 1}, %{revision: 2}] = checkpoints(ctx.target)
+    assert {:ok, :none} = Checkpoints.sweep(ctx.target, DateTime.add(now, 31, :second))
+    assert [%{revision: 2}, %{revision: 1}] = history(ctx)
 
     save_text!(ctx, "C")
     set_times(ctx.target, DateTime.add(now, -31, :second), DateTime.add(now, -31, :second))
     assert {:ok, :created} = Checkpoints.sweep(ctx.target, now)
-    assert [_, _, %{revision: 4}] = checkpoints(ctx.target)
+    assert [%{revision: 4}, %{revision: 2}, %{revision: 1}] = history(ctx)
   end
 
-  test "a reader cannot read or restore the history of a section they cannot edit", ctx do
+  test "a player cannot discover GM-only prep through its history", ctx do
     {player, _character} = join_player(ctx.campaign, ctx.gm)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("Secret")], ctx.gm)
     {:ok, checkpoint} = Checkpoints.create(ctx.target)
+    missing_session_id = Ash.UUID.generate()
 
-    for result <- [
-          Checkpoints.list(player, args("session", ctx.session.id, :prep)),
-          Checkpoints.read(
-            player,
-            args("session", ctx.session.id, :prep, %{checkpoint_id: checkpoint.id})
-          ),
-          Checkpoints.restore(
-            player,
-            args("session", ctx.session.id, :prep, %{checkpoint_id: checkpoint.id})
-          )
+    for {action, extra} <- [
+          {&Checkpoints.list/2, %{}},
+          {&Checkpoints.read/2, %{checkpoint_id: checkpoint.id}},
+          {&Checkpoints.restore/2, %{checkpoint_id: checkpoint.id}}
         ] do
-      assert {:error, Checkpoints.forbidden_message()} == result
+      assert {:error, _} =
+               missing = action.(player, args("session", missing_session_id, :prep, extra))
+
+      assert action.(player, args("session", ctx.session.id, :prep, extra)) == missing
     end
   end
 

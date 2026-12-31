@@ -9,12 +9,10 @@ defmodule Atlas.RichText.Collab.PresenceTest do
     email: "ann@example.com"
   }
 
-  test "the colour comes from the palette and is stable for a user ID" do
-    assert Presence.color(@user.id) == Presence.color(@user.id)
-    assert Presence.color(@user.id) in Presence.palette()
-
-    colors = for n <- 1..200, into: MapSet.new(), do: Presence.color("user-#{n}")
-    assert MapSet.size(colors) == length(Presence.palette())
+  test "accounts can use every colour in the presence palette" do
+    accounts = [@user.id | Enum.map(1..200, &"user-#{&1}")]
+    colors = MapSet.new(accounts, &Presence.color/1)
+    assert colors == MapSet.new(Presence.palette())
   end
 
   test "the identity holds the name and colour, and nothing that names the account" do
@@ -26,9 +24,16 @@ defmodule Atlas.RichText.Collab.PresenceTest do
     refute inspect(identity) =~ "example.com"
   end
 
-  test "the key is the same for one user and differs between users" do
-    assert Presence.identity(@user)["key"] == Presence.identity(@user)["key"]
-    assert Presence.identity(%{@user | id: "other"})["key"] != Presence.identity(@user)["key"]
+  test "an account keeps its presence key and colour after a name change" do
+    %{"key" => key, "color" => color} = Presence.identity(@user)
+
+    assert %{"key" => ^key, "color" => ^color, "name" => "Anne"} =
+             Presence.identity(%{@user | display_name: "Anne"})
+  end
+
+  test "accounts with the same name have different presence keys" do
+    other = %{@user | id: "9f1c1d2e-0000-4000-8000-000000000002"}
+    refute Presence.identity(other)["key"] == Presence.identity(@user)["key"]
   end
 
   test "a long or blank name is cut or replaced" do
@@ -55,6 +60,14 @@ defmodule Atlas.RichText.Collab.PresenceTest do
 
     assert accepted == 20
     assert :limit = Presence.take(window, 999)
-    assert {:ok, {1_000, 1}} = Presence.take(window, 1_000)
+    assert {:ok, reopened} = Presence.take(window, 1_000)
+
+    full =
+      Enum.reduce(1..19, reopened, fn _, window ->
+        assert {:ok, next} = Presence.take(window, 1_000)
+        next
+      end)
+
+    assert :limit = Presence.take(full, 1_999)
   end
 end

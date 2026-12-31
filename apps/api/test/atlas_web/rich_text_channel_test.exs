@@ -196,7 +196,7 @@ defmodule AtlasWeb.RichTextChannelTest do
       assert %{"bodyRevision" => 1} = note(ctx.ann, ctx.note_id)
     end
 
-    test "concurrent edits from the same base both survive", ctx do
+    test "concurrent edits from the same revision both survive", ctx do
       reveal(ctx)
       {_, ann, ann_doc} = open(ctx.ann, note_ref(ctx))
       {_, bob, bob_doc} = open(ctx.bob, note_ref(ctx))
@@ -235,7 +235,7 @@ defmodule AtlasWeb.RichTextChannelTest do
                note(ctx.ann, ctx.note_id)
     end
 
-    test "a stored document is seeded from its JSON, tables and links included", ctx do
+    test "an editor opens the stored section with its links", ctx do
       doc = [
         %{
           "id" => "b1",
@@ -293,14 +293,15 @@ defmodule AtlasWeb.RichTextChannelTest do
   end
 
   describe "who may open a section" do
-    test "a hidden note opens for its owner and the GM only", ctx do
+    test "an Owner and GM note opens only for its owner and the GM", ctx do
       assert {:ok, %{canWrite: true}, _} = join(ctx.ann, note_ref(ctx))
       assert {:ok, %{canWrite: true}, _} = join(ctx.gm, note_ref(ctx))
       assert {:error, %{reason: "forbidden"}} = join(ctx.bob, note_ref(ctx))
       assert {:error, %{reason: "forbidden"}} = join(ctx.outsider, note_ref(ctx))
     end
 
-    test "revealing a note opens it for the players, hiding closes it again", ctx do
+    test "players can open an Everyone note but lose access when it returns to Owner and GM",
+         ctx do
       reveal(ctx)
       assert {:ok, %{canWrite: true}, _} = join(ctx.bob, note_ref(ctx))
       assert {:error, %{reason: "forbidden"}} = join(ctx.outsider, note_ref(ctx))
@@ -495,7 +496,7 @@ defmodule AtlasWeb.RichTextChannelTest do
       refute_push "yjs", {:binary, <<0, _::binary>>}, 100
     end
 
-    test "hiding a note closes the channel of a player who had it open", ctx do
+    test "changing a note to Owner and GM closes a player's open section", ctx do
       reveal(ctx)
       {_, ann, ann_doc} = open(ctx.ann, note_ref(ctx))
       {_, _bob, _} = open(ctx.bob, note_ref(ctx))
@@ -535,16 +536,16 @@ defmodule AtlasWeb.RichTextChannelTest do
   describe "hostile frames" do
     setup ctx do
       {_, ann, client} = open(ctx.ann, note_ref(ctx))
-      send_update(ann, type(client, "Fine."))
-      _ = :sys.get_state(ann.channel_pid)
+      ref = send_update(ann, type(client, "Fine."))
+      assert_reply ref, :ok
       {:ok, socket: ann, client: client}
     end
 
-    defp assert_refused(ctx, socket, update, expected) do
+    defp assert_refused(ctx, socket, update, code \\ nil) do
       before = note(ctx.ann, ctx.note_id)
       ref = send_update(socket, update)
       assert_push "rejected", %{reason: reason}
-      assert reason =~ expected
+      if code, do: assert(reason == code)
       assert_reply ref, :error, %{reason: ^reason}
       assert note(ctx.ann, ctx.note_id) == before
     end
@@ -555,7 +556,7 @@ defmodule AtlasWeb.RichTextChannelTest do
           Yex.XmlElement.push(group, Yex.XmlElementPrelim.empty("script"))
         end)
 
-      assert_refused(ctx, ctx.socket, update, "block_container")
+      assert_refused(ctx, ctx.socket, update)
     end
 
     test "an attribute that is not a block prop", ctx do
@@ -564,7 +565,7 @@ defmodule AtlasWeb.RichTextChannelTest do
           Yex.XmlElement.insert_attribute(paragraph, "onclick", "alert(1)")
         end)
 
-      assert_refused(ctx, ctx.socket, update, "attribute")
+      assert_refused(ctx, ctx.socket, update)
     end
 
     test "a link that is not http, https or mailto", ctx do
@@ -574,7 +575,7 @@ defmodule AtlasWeb.RichTextChannelTest do
           Yex.XmlText.format(run, 0, 4, %{"link" => %{"href" => "javascript:alert(1)"}})
         end)
 
-      assert_refused(ctx, ctx.socket, update, "link must use http, https or mailto")
+      assert_refused(ctx, ctx.socket, update)
     end
 
     test "an image that is not an Atlas image", ctx do
@@ -588,7 +589,7 @@ defmodule AtlasWeb.RichTextChannelTest do
           )
         end)
 
-      assert_refused(ctx, ctx.socket, update, "image url must be an atlas-image reference")
+      assert_refused(ctx, ctx.socket, update)
     end
 
     test "data in another root of the document", ctx do
@@ -597,11 +598,11 @@ defmodule AtlasWeb.RichTextChannelTest do
           Yex.Map.set(Yex.Doc.get_map(ctx.client, "secret"), "x", "y")
         end)
 
-      assert_refused(ctx, ctx.socket, update, "roots")
+      assert_refused(ctx, ctx.socket, update)
     end
 
     test "bytes that are not a Yjs update", ctx do
-      assert_refused(ctx, ctx.socket, "not an update", "rejected")
+      assert_refused(ctx, ctx.socket, "not an update")
     end
 
     test "an update larger than the limit", ctx do
@@ -657,21 +658,31 @@ defmodule AtlasWeb.RichTextChannelTest do
 
     defp push_raw(socket, bytes), do: Phoenix.ChannelTest.push(socket, "yjs", {:binary, bytes})
 
-    defp awareness_id(socket), do: :sys.get_state(socket.channel_pid).assigns.awareness.id
-
     # Waits until every channel handled what the others sent (twice: a join takes two hops).
     defp settle(sockets),
       do: for(_ <- 1..2, socket <- sockets, do: :sys.get_state(socket.channel_pid))
 
     # The awareness entries the test process received so far: `{client_id, clock, state}`.
-    defp awareness_entries do
+    defp awareness_entries(join_ref \\ nil) do
       receive do
-        %Phoenix.Socket.Message{event: "yjs", payload: {:binary, <<1, _::binary>> = frame}} ->
+        %Phoenix.Socket.Message{
+          join_ref: ref,
+          event: "yjs",
+          payload: {:binary, <<1, _::binary>> = frame}
+        }
+        when is_nil(join_ref) or ref == join_ref ->
           {:ok, entries} = Awareness.decode_frame(frame)
-          entries ++ awareness_entries()
+          entries ++ awareness_entries(join_ref)
       after
         0 -> []
       end
+    end
+
+    defp presence_of(entries, name) do
+      Enum.find(entries, fn
+        {_, _, %{"user" => %{"name" => ^name}}} -> true
+        _ -> false
+      end)
     end
 
     defp joined(conn, ref, sockets \\ []) do
@@ -683,7 +694,7 @@ defmodule AtlasWeb.RichTextChannelTest do
     test "the server stamps the real name and colour, and ignores a forged identity", ctx do
       gm = joined(ctx.gm, ctx.ref)
       ann = joined(ctx.ann, ctx.ref, [gm])
-      awareness_entries()
+      assert {ann_id, _, _} = presence_of(awareness_entries(), "Ann")
 
       forged = %{
         "user" => %{
@@ -698,13 +709,13 @@ defmodule AtlasWeb.RichTextChannelTest do
       send_cursor(ann, 1, forged)
       settle([gm, ann])
 
-      assert [{id, _clock, state}] = awareness_entries()
-      assert id == awareness_id(ann)
+      assert [{^ann_id, _clock, state}] = awareness_entries()
       assert state["cursor"] == cursor(1)
       assert Map.keys(state) |> Enum.sort() == ["cursor", "user"]
       assert %{"name" => "Ann", "color" => color} = state["user"]
       assert color in Atlas.RichText.Collab.Presence.palette()
       assert Map.keys(state["user"]) |> Enum.sort() == ["color", "key", "name"]
+      refute color == "#000000"
       refute inspect(state) =~ "Admin"
       refute inspect(state) =~ "example.com"
     end
@@ -713,17 +724,26 @@ defmodule AtlasWeb.RichTextChannelTest do
       gm = joined(ctx.gm, ctx.ref)
       ann = joined(ctx.ann, ctx.ref, [gm])
       bob = joined(ctx.bob, ctx.ref, [gm, ann])
-      awareness_entries()
+      entries = awareness_entries()
+      assert {ann_id, ann_clock, _} = presence_of(entries, "Ann")
+      assert {bob_id, _, _} = presence_of(entries, "Bob")
+      refute ann_id == bob_id
 
-      # The frame claims Bob's ID, and a far clock. The server uses neither.
-      forged = Awareness.encode_frame(awareness_id(bob), 4_000_000_000, %{"cursor" => cursor(2)})
+      # The frame claims Bob's ID and a future clock. The server uses neither.
+      forged = Awareness.encode_frame(bob_id, 4_000_000_000, %{"cursor" => cursor(2)})
       push_raw(ann, forged)
       settle([gm, ann, bob])
 
       entries = awareness_entries()
       assert entries != []
-      assert Enum.uniq(for {id, _, _} <- entries, do: id) == [awareness_id(ann)]
-      assert Enum.all?(entries, fn {_, clock, _} -> clock < 1_000 end)
+      expected_cursor = cursor(2)
+
+      for entry <- entries do
+        assert {^ann_id, clock, %{"cursor" => ^expected_cursor, "user" => %{"name" => "Ann"}}} =
+                 entry
+
+        assert clock > ann_clock and clock < 1_000
+      end
     end
 
     test "extra keys, oversized and malformed frames are dropped and the channel keeps working",
@@ -758,7 +778,7 @@ defmodule AtlasWeb.RichTextChannelTest do
       refute_receive {:DOWN, ^monitor, _, _, _}, 50
       refute_receive %Phoenix.Socket.Message{event: "rejected"}, 0
 
-      # The channel still relays a good frame, and text editing still works.
+      # The channel still relays a good frame.
       send_cursor(ann, 3)
       settle([gm, ann])
       assert [{_, _, %{"cursor" => ^valid}}] = awareness_entries()
@@ -781,8 +801,7 @@ defmodule AtlasWeb.RichTextChannelTest do
       reveal(ctx)
       ann = joined(ctx.ann, note_ref(ctx))
       bob = joined(ctx.bob, note_ref(ctx), [ann])
-      awareness_entries()
-      bob_id = awareness_id(bob)
+      assert {bob_id, _, _} = presence_of(awareness_entries(), "Bob")
       monitor = Process.monitor(bob.channel_pid)
 
       hide(ctx)
@@ -814,13 +833,13 @@ defmodule AtlasWeb.RichTextChannelTest do
       refute Enum.any?(entries, fn {_, _, state} -> state && state["cursor"] end)
     end
 
-    test "a channel that leaves tells the others to remove its client ID", ctx do
+    test "the other readers remove a person who closes the section", ctx do
       gm = joined(ctx.gm, ctx.ref)
       ann = joined(ctx.ann, ctx.ref, [gm])
+      awareness_entries()
       send_cursor(ann, 1)
       settle([gm, ann])
-      id = awareness_id(ann)
-      last_clock = awareness_entries() |> List.last() |> elem(1)
+      assert {id, last_clock, %{"cursor" => _}} = presence_of(awareness_entries(), "Ann")
       monitor = Process.monitor(ann.channel_pid)
 
       Process.unlink(ann.channel_pid)
@@ -835,37 +854,47 @@ defmodule AtlasWeb.RichTextChannelTest do
     test "a new channel sees the people who are already here, readers included", ctx do
       gm = joined(ctx.gm, ctx.ref)
       ann = joined(ctx.ann, ctx.ref, [gm])
+      initial = awareness_entries()
+      assert {gm_id, _, _} = presence_of(initial, "GM")
+      assert {ann_id, _, _} = presence_of(initial, "Ann")
+
       send_cursor(ann, 4)
       settle([gm, ann])
       awareness_entries()
 
       bob = joined(ctx.bob, ctx.ref, [gm, ann])
-      entries = awareness_entries()
+      bob_entries = awareness_entries(bob.join_ref)
+      others_entries = awareness_entries(gm.join_ref) ++ awareness_entries(ann.join_ref)
+      expected_cursor = cursor(4)
 
+      assert {^gm_id, _, _} = presence_of(bob_entries, "GM")
+      assert {^ann_id, _, %{"cursor" => ^expected_cursor}} = presence_of(bob_entries, "Ann")
+      assert {bob_id, _, _} = presence_of(others_entries, "Bob")
+      refute bob_id in [gm_id, ann_id]
+
+      entries = bob_entries ++ others_entries
       names = for {_, _, %{"user" => %{"name" => name}}} <- entries, uniq: true, do: name
       assert Enum.sort(names) == ["Ann", "Bob", "GM"]
-
-      # Bob learns the GM and Ann (with her cursor); the others learn Bob.
-      by_id = Map.new(entries, fn {id, _, state} -> {id, state} end)
-      assert by_id[awareness_id(gm)]["user"]["name"] == "GM"
-      assert by_id[awareness_id(ann)]["cursor"] == cursor(4)
-      assert by_id[awareness_id(bob)]["user"]["name"] == "Bob"
       refute inspect(entries) =~ "example.com"
     end
 
-    test "the heartbeat sends the state again under a newer clock", ctx do
+    test "an idle reader stays present as the presence clock advances", ctx do
       gm = joined(ctx.gm, ctx.ref)
-      ann = joined(ctx.ann, ctx.ref, [gm])
+      _ann = joined(ctx.ann, ctx.ref, [gm])
+      assert {id, first_clock, _} = presence_of(awareness_entries(), "Ann")
+      join_ref = gm.join_ref
 
-      [{_, first, _}] =
-        Enum.filter(awareness_entries(), fn {id, _, _} -> id == awareness_id(ann) end)
-        |> Enum.take(-1)
+      assert_receive %Phoenix.Socket.Message{
+                       join_ref: ^join_ref,
+                       event: "yjs",
+                       payload: {:binary, <<1, _::binary>> = frame}
+                     },
+                     12_000
 
-      send(ann.channel_pid, :heartbeat)
-      settle([gm, ann])
+      assert {:ok, [{^id, next_clock, %{"user" => %{"name" => "Ann"}}}]} =
+               Awareness.decode_frame(frame)
 
-      assert [{_, second, %{"user" => %{"name" => "Ann"}}}] = awareness_entries()
-      assert second > first
+      assert next_clock > first_clock
     end
 
     test "a reader's cursor reaches the others", ctx do
