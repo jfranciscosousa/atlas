@@ -42,16 +42,15 @@ Last checked 2026-12-18.
   requirement of `ash_authentication` and `ash_authentication_phoenix`.
 - `pnpm-workspace.yaml` overrides `typed-rest-client` to `3.1.3` (Stryker requests
   `~2.3.0`, which pins a vulnerable `qs`) and `minimatch` under Stryker core to
-  `11.0.10` (Stryker requests `~10.2.4`). Both are test-only. A Stryker dry run
-  passes. Remove them when Stryker accepts patched versions of both. Keep
-  `minimatch` below `11.0.15` until that release passes the pnpm minimum release
-  age; do not add `minimumReleaseAgeExclude` entries.
+  `11.0.31` (Stryker requests `~10.2.4`). Both are test-only. A Stryker dry run
+  passes. Remove them when Stryker accepts patched versions of both. Do not add
+  `minimumReleaseAgeExclude` entries for them.
 - `mise install erlang@29.2` timed out while it built from source. Use the prebuilt
   OTP 29.2 build from builds.hex.pm if the build fails again.
 
 ## Open audit findings
 
-Last checked 2026-12-18. pnpm: no findings. Hex: one finding. Dependabot alerts
+Last checked 2026-12-31. pnpm: no findings. Hex: one finding. Dependabot alerts
 are disabled (HTTP 403). `mix deps.audit` is unavailable.
 
 - `assent` `0.2.13` (critical, [GHSA-9fr5-g44g-9526](https://github.com/advisories/GHSA-9fr5-g44g-9526)):

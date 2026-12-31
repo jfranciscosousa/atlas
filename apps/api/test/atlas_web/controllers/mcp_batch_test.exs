@@ -362,6 +362,35 @@ defmodule AtlasWeb.McpBatchTest do
   end
 
   describe "edit_blocks_many" do
+    test "accepts long sections that exceed 1 MB in one request", ctx do
+      text = String.duplicate("a", 400_000)
+
+      edits =
+        for name <- ["Vex", "Orrin", "Sable"] do
+          edit_item("npc", entry(ctx, "npc", name).id, "description", text)
+        end
+
+      # An encoded body goes through the endpoint body parser. A map body skips it.
+      body =
+        Jason.encode!(%{
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: %{name: "edit_blocks_many", arguments: %{input: %{edits: edits}}}
+        })
+
+      response =
+        build_conn()
+        |> put_req_header("authorization", "Bearer " <> ctx.token)
+        |> put_req_header("accept", "application/json, text/event-stream")
+        |> put_req_header("content-type", "application/json")
+        |> post("/mcp", body)
+        |> json_response(200)
+
+      assert %{"isError" => false, "content" => [%{"text" => result}]} = response["result"]
+      assert %{"saved" => true, "results" => [_, _, _]} = Jason.decode!(result)
+    end
+
     test "edits sections of several records in one call", ctx do
       npc = entry(ctx, "npc", "Vex")
       note_id = note(ctx, "Plan")
