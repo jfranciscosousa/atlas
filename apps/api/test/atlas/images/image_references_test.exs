@@ -4,7 +4,7 @@ defmodule Atlas.Images.ImageReferencesTest do
   import Atlas.Fixtures
 
   alias Atlas.Documents.CheckpointPrune
-  alias Atlas.Images.{Cleanup, ReferenceAudit}
+  alias Atlas.Images.{Cleanup, Image, ReferenceAudit}
   alias Atlas.RichText
   alias Atlas.RichText.{Checkpoints, Collab}
 
@@ -44,29 +44,12 @@ defmodule Atlas.Images.ImageReferencesTest do
     |> List.flatten()
   end
 
-  defp references(owner_id) do
-    Repo.query!(
-      """
-      SELECT image_id::text, owner_table, owner_column FROM image_references
-      WHERE owner_id = $1 ORDER BY 1, 2, 3
-      """,
-      [Ecto.UUID.dump!(owner_id)]
-    ).rows
-    |> Enum.map(&List.to_tuple/1)
+  defp stored?(image, actor) do
+    case Ash.get!(Image, image.id, actor: actor, not_found_error?: false) do
+      nil -> false
+      %Image{} -> true
+    end
   end
-
-  defp reference_count(image) do
-    Repo.query!("SELECT count(*) FROM image_references WHERE image_id = $1", [
-      Ecto.UUID.dump!(image.id)
-    ]).rows
-    |> hd()
-    |> hd()
-  end
-
-  defp stored?(image),
-    do:
-      Ash.get(Atlas.Images.Image, image.id, authorize?: false, not_found_error?: false) !=
-        {:ok, nil}
 
   defp write_json!(table, column, id, json) do
     Repo.query!("UPDATE #{table} SET #{column} = $1 WHERE id = $2", [json, Ecto.UUID.dump!(id)])
@@ -87,24 +70,30 @@ defmodule Atlas.Images.ImageReferencesTest do
     end
   end
 
-  test "a save adds a reference and replacing the image moves it", ctx do
+  test "cleanup keeps the current image and removes the images a note no longer holds", ctx do
     first = uploaded_image(ctx.gm)
     second = uploaded_image(ctx.gm)
 
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(first)], ctx.gm)
-    assert references(ctx.note.id) == [{first.id, "notes", "body_json"}]
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
 
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(second)], ctx.gm)
-    assert references(ctx.note.id) == [{second.id, "notes", "body_json"}]
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    refute stored?(first, ctx.gm)
+    assert stored?(second, ctx.gm)
 
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
-    assert references(ctx.note.id) == []
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    refute stored?(second, ctx.gm)
   end
 
   test "a save that keeps the image set does not rewrite its rows", ctx do
     image = uploaded_image(ctx.gm)
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
 
+    # The audit and cleanup cannot distinguish a retained row from a new copy.
     xmin = fn ->
       Repo.query!("SELECT xmin::text FROM image_references WHERE image_id = $1", [
         Ecto.UUID.dump!(image.id)
@@ -132,14 +121,13 @@ defmodule Atlas.Images.ImageReferencesTest do
     outer = Map.put(paragraph("Outer", "outer"), "children", [image_block(nested, "nest"), inner])
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [outer], ctx.gm)
 
-    assert references(ctx.note.id) ==
-             Enum.sort([
-               {nested.id, "notes", "body_json"},
-               {deeper.id, "notes", "body_json"}
-             ])
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    assert stored?(nested, ctx.gm)
+    assert stored?(deeper, ctx.gm)
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
   end
 
-  test "an unknown or malformed image URL breaks no write and creates no row", ctx do
+  test "a direct write skips unknown and malformed image URLs", ctx do
     image = uploaded_image(ctx.gm)
 
     urls = [
@@ -159,66 +147,75 @@ defmodule Atlas.Images.ImageReferencesTest do
         %{"id" => "b#{index}", "type" => "image", "props" => %{"url" => url}, "children" => []}
       end)
 
+    # The save action validates input before PostgreSQL sees it.
     assert %{num_rows: 1} = write_json!("notes", "body_json", ctx.note.id, blocks)
-    assert references(ctx.note.id) == []
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
   end
 
-  test "the save action refuses an image that does not exist and writes no row", ctx do
+  test "a note cannot save an image that does not exist", ctx do
     ghost = %{id: Ecto.UUID.generate()}
 
     assert {:error, _} =
              save_section(Atlas.Content.Note, ctx.note.id, :body, [image_block(ghost)], ctx.gm)
 
-    assert references(ctx.note.id) == []
+    assert %{body_revision: 0, body_json: []} =
+             Ash.get!(Atlas.Content.Note, ctx.note.id, actor: ctx.gm)
+
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
   end
 
-  test "two sections hold an image until both let go", ctx do
+  test "three sections hold an image until the last lets go", ctx do
     image = uploaded_image(ctx.gm)
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [image_block(image)], ctx.gm)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :log, [image_block(image)], ctx.gm)
-    assert reference_count(image) == 3
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
 
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :log, [], ctx.gm)
-    assert reference_count(image) == 1
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
     assert :ok = Cleanup.perform(%Oban.Job{})
-    assert stored?(image)
+    assert stored?(image, ctx.gm)
 
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [], ctx.gm)
-    assert reference_count(image) == 0
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
     assert :ok = Cleanup.perform(%Oban.Job{})
-    refute stored?(image)
+    refute stored?(image, ctx.gm)
   end
 
-  test "deleting the parent record deletes its rows", ctx do
+  test "deleting a note releases its image", ctx do
     image = uploaded_image(ctx.gm)
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
-    assert reference_count(image) == 1
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
 
+    # The app archives notes. A direct delete exercises the database guarantee.
     Repo.query!("DELETE FROM notes WHERE id = $1", [Ecto.UUID.dump!(ctx.note.id)])
 
-    assert reference_count(image) == 0
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    refute stored?(image, ctx.gm)
   end
 
-  test "deleting a record deletes the rows of each of its sections", ctx do
+  test "deleting a session releases images held by both prep and log", ctx do
     image = uploaded_image(ctx.gm)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [image_block(image)], ctx.gm)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :log, [image_block(image)], ctx.gm)
-    assert reference_count(image) == 2
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
 
     Repo.query!("DELETE FROM sessions WHERE id = $1", [Ecto.UUID.dump!(ctx.session.id)])
 
-    assert reference_count(image) == 0
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    refute stored?(image, ctx.gm)
   end
 
-  test "a checkpoint adds rows and the prune, a raw DELETE, removes them", ctx do
+  test "pruning the last checkpoint that holds an image releases it", ctx do
     image = uploaded_image(ctx.gm)
     target = elem(Collab.parse("note:#{ctx.note.id}:body"), 1)
 
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [image_block(image)], ctx.gm)
     {:ok, old} = Checkpoints.create(target)
-    assert references(old.id) == [{image.id, "rich_text_checkpoints", "json"}]
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
 
     save_section!(Atlas.Content.Note, ctx.note.id, :body, [], ctx.gm)
     {:ok, _newer} = Checkpoints.create(target)
@@ -229,8 +226,9 @@ defmodule Atlas.Images.ImageReferencesTest do
     )
 
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
-    assert references(old.id) == []
-    assert reference_count(image) == 0
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
+    assert :ok = Cleanup.perform(%Oban.Job{})
+    refute stored?(image, ctx.gm)
   end
 
   test "restoring a checkpoint that brings an image back keeps the image", ctx do
@@ -242,18 +240,11 @@ defmodule Atlas.Images.ImageReferencesTest do
     {:ok, checkpoint} = Checkpoints.create(target)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [], ctx.gm)
 
-    live = fn ->
-      Repo.query!(
-        "SELECT count(*) FROM image_references WHERE owner_table = 'sessions' AND image_id = $1",
-        [Ecto.UUID.dump!(image.id)]
-      ).rows
-    end
-
-    assert live.() == [[0]]
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
 
     args = %{kind: "session", id: ctx.session.id, section: :prep, checkpoint_id: checkpoint.id}
     assert {:ok, %{saved: true}} = Checkpoints.restore(ctx.gm, args)
-    assert live.() == [[1]]
+    assert %{missing: %{count: 0}, stale: %{count: 0}} = ReferenceAudit.run()
 
     # Only live text holds the image once the checkpoints are gone.
     Repo.query!("DELETE FROM rich_text_checkpoints WHERE record_id = $1", [
@@ -261,7 +252,7 @@ defmodule Atlas.Images.ImageReferencesTest do
     ])
 
     assert :ok = Cleanup.perform(%Oban.Job{})
-    assert stored?(image)
+    assert stored?(image, ctx.gm)
   end
 
   test "the database refuses to delete an image that a reference points to", ctx do
@@ -276,7 +267,7 @@ defmodule Atlas.Images.ImageReferencesTest do
       end
 
     assert error.postgres.code == :restrict_violation
-    assert stored?(image)
+    assert stored?(image, ctx.gm)
   end
 
   test "the audit finds no difference after normal writes", ctx do

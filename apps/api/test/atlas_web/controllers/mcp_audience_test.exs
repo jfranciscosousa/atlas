@@ -297,8 +297,7 @@ defmodule AtlasWeb.McpAudienceTest do
       assert warning =~ ~s("Vex")
     end
 
-    test "and does not warn when only the GM reads the text, or the mention was there already",
-         ctx do
+    test "does not warn about a hidden mention in GM-only text", ctx do
       secret = entry(ctx, "npc", "Vex")
 
       for {kind, id, section} <- [
@@ -309,9 +308,11 @@ defmodule AtlasWeb.McpAudienceTest do
         assert %{"warnings" => []} =
                  saved!(edit(ctx.token, kind, id, section, [mention("npc", secret.id)]))
       end
+    end
 
-      # A second edit of the log adds a paragraph, and the first mention stays. Only the new
-      # mention counts.
+    test "does not warn again about a hidden mention already in the log", ctx do
+      secret = entry(ctx, "npc", "Vex")
+
       assert %{"warnings" => [_]} =
                saved!(
                  edit(ctx.token, "session", ctx.session.id, "log", [mention("npc", secret.id)])
@@ -394,7 +395,13 @@ defmodule AtlasWeb.McpAudienceTest do
       assert instructions =~ "Every section has an audience"
       assert instructions =~ "Never copy, quote, summarize or hint"
 
-      for {audience, label} <- Atlas.Audience.labels() do
+      for {audience, label} <- [
+            {"gm_only", "GM only"},
+            {"only_me", "Private"},
+            {"me_and_gm", "Owner and GM"},
+            {"character", "Character"},
+            {"everyone", "Everyone"}
+          ] do
         assert instructions =~ "#{audience} (#{label})"
       end
     end

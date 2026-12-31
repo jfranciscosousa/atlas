@@ -199,7 +199,13 @@ defmodule AtlasWeb.SkillRpcTest do
       mcp = ok!(ctx.token, "list_skills", %{input: %{}})
 
       assert Enum.sort(Enum.map(app, & &1["id"])) == Enum.sort(Enum.map(mcp, & &1["id"]))
+      assert Enum.map(app, & &1["name"]) == ["NPC voice", "Session recap"]
       refute "Old rule" in Enum.map(mcp, & &1["name"])
+
+      bodies = %{
+        "NPC voice" => "",
+        "Session recap" => "List what happened, then the open threads."
+      }
 
       for skill <- app do
         found = Enum.find(mcp, &(&1["id"] == skill["id"]))
@@ -214,9 +220,8 @@ defmodule AtlasWeb.SkillRpcTest do
         assert detail["name"] == read["name"]
 
         # The app edits blocks. An agent reads the same text as Markdown.
-        assert is_binary(read["body"])
-        assert read["body"] == Atlas.RichText.Markdown.render(detail["bodyJson"])
-        assert text(detail["bodyJson"]) == read["body"]
+        assert read["body"] == bodies[skill["name"]]
+        assert text(detail["bodyJson"]) == bodies[skill["name"]]
       end
     end
 
@@ -275,7 +280,11 @@ defmodule AtlasWeb.SkillRpcTest do
         assert %{"uri" => ^uri, "mimeType" => "text/markdown", "text" => text} = file
         assert ["", yaml, body] = split_skill_file(text)
         assert YamlElixir.read_from_string!(yaml) == entry["frontmatter"]
-        assert String.trim(body) == Atlas.RichText.Markdown.render(skill["bodyJson"])
+
+        expected =
+          %{"NPC voice" => "", "Session recap" => "List what happened, then the open threads."}
+
+        assert String.trim(body) == expected[skill["name"]]
 
         legacy = ok!(ctx.token, "get_skill", %{input: %{id: skill["id"]}})
         assert String.trim(body) == legacy["body"]

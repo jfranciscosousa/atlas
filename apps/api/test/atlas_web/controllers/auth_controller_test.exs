@@ -1,6 +1,8 @@
 defmodule AtlasWeb.AuthControllerTest do
   use AtlasWeb.ConnCase, async: true
 
+  import AtlasWeb.RpcHelpers, only: [rpc: 3]
+
   @password "a-secure-password"
 
   setup %{conn: conn} do
@@ -19,11 +21,7 @@ defmodule AtlasWeb.AuthControllerTest do
 
     assert %{"user" => nil, "csrfToken" => _} = json_response(registered, 200)
     refute get_session(registered, :user_token)
-    assert is_binary(email_token("Confirm your email address", "confirm_new_user"))
-
-    user = Atlas.Fixtures.user_by_email("new@auth-controller.example.com")
-    assert user.display_name == "New User"
-    assert is_nil(user.confirmed_at)
+    token = email_token("Confirm your email address", "confirm_new_user")
 
     unconfirmed =
       post(conn, ~p"/auth/user/password/sign_in",
@@ -41,6 +39,11 @@ defmodule AtlasWeb.AuthControllerTest do
       )
 
     assert %{"error" => "Incorrect email or password"} = json_response(wrong_password, 401)
+
+    confirmed = post(conn, ~p"/auth/user/confirm_new_user", user: %{confirm: token})
+
+    assert %{"data" => %{"displayName" => "New User"}} =
+             rpc(confirmed, "get_profile", %{fields: ["displayName"]})
   end
 
   test "a password reset confirms the email", %{conn: conn} do
@@ -300,18 +303,23 @@ defmodule AtlasWeb.AuthControllerTest do
   test "email confirmation requires a POST and confirms only once", %{conn: conn} do
     assert register(conn).status == 200
     token = email_token("Confirm your email address", "confirm_new_user")
-    id = Atlas.Fixtures.user_by_email("new@auth-controller.example.com").id
+    credentials = %{email: "new@auth-controller.example.com", password: @password}
 
     assert conn |> get("/auth/user/confirm_new_user?confirm=" <> token) |> json_response(404)
 
-    user = Ash.get!(Atlas.Accounts.User, id, authorize?: false)
-    assert is_nil(user.confirmed_at)
+    assert %{"error" => "Confirm your email address to sign in." <> _} =
+             conn
+             |> post(~p"/auth/user/password/sign_in", user: credentials)
+             |> json_response(401)
 
     confirmed = post(conn, ~p"/auth/user/confirm_new_user", user: %{confirm: token})
-    assert %{"user" => %{"id" => ^id}} = json_response(confirmed, 200)
+    assert %{"user" => %{"id" => id}} = json_response(confirmed, 200)
     assert get_session(confirmed, :user_token)
-    user = Ash.get!(Atlas.Accounts.User, id, authorize?: false)
-    refute is_nil(user.confirmed_at)
+
+    assert %{"user" => %{"id" => ^id}} =
+             conn
+             |> post(~p"/auth/user/password/sign_in", user: credentials)
+             |> json_response(200)
 
     replay = post(conn, ~p"/auth/user/confirm_new_user", user: %{confirm: token})
 
@@ -408,6 +416,7 @@ defmodule AtlasWeb.AuthControllerTest do
       assert %{max_age: ^lifetime, value: token, http_only: true, same_site: "Lax"} =
                signed_in.resp_cookies["remember_me"]
 
+      # Expiry: no interface shows when the server stops accepting the token, so read its claim.
       assert {:ok, %{"exp" => expiry}} = AshAuthentication.Jwt.peek(token)
       assert expiry in earliest_expiry..latest_expiry
 

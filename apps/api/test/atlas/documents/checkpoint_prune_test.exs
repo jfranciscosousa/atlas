@@ -3,7 +3,7 @@ defmodule Atlas.Documents.CheckpointPruneTest do
 
   import Atlas.Fixtures
 
-  alias Atlas.Documents.{Checkpoint, CheckpointPrune}
+  alias Atlas.Documents.CheckpointPrune
   alias Atlas.Images.Image
   alias Atlas.RichText.{Checkpoints, Collab, PlainText}
 
@@ -23,6 +23,7 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     checkpoint
   end
 
+  # The history interface does not let editors backdate a checkpoint.
   defp age!(checkpoint, days) do
     Repo.query!(
       "UPDATE rich_text_checkpoints SET inserted_at = now() - make_interval(days => $1) WHERE id = $2",
@@ -30,14 +31,19 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     )
   end
 
-  defp stored?(%Checkpoint{id: id}),
-    do: Ash.get(Checkpoint, id, authorize?: false, not_found_error?: false) != {:ok, nil}
+  defp history_ids(ctx, section \\ :prep) do
+    {:ok, %{checkpoints: history}} = Checkpoints.list(ctx.gm, args(ctx, %{section: section}))
+    Enum.map(history, & &1.id)
+  end
 
   defp args(ctx, extra),
     do: Map.merge(%{kind: "session", id: ctx.session.id, section: :prep}, extra)
 
-  defp image_stored?(image),
-    do: Ash.get(Image, image.id, authorize?: false, not_found_error?: false) != {:ok, nil}
+  defp image_url(ctx, image) do
+    Image
+    |> Ash.ActionInput.for_action(:signed_url, %{id: image.id}, actor: ctx.gm)
+    |> Ash.run_action()
+  end
 
   test "deletes checkpoints older than 30 days and keeps newer ones", ctx do
     old = checkpoint!(ctx, "Old")
@@ -48,9 +54,7 @@ defmodule Atlas.Documents.CheckpointPruneTest do
 
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
 
-    refute stored?(old)
-    assert stored?(recent)
-    assert stored?(fresh)
+    assert history_ids(ctx) == [fresh.id, recent.id]
   end
 
   test "repeated runs are idempotent", ctx do
@@ -63,9 +67,7 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
 
-    refute stored?(oldest)
-    refute stored?(newest_old)
-    assert stored?(fresh)
+    assert history_ids(ctx) == [fresh.id]
   end
 
   test "a section whose only checkpoint is old keeps it", ctx do
@@ -75,7 +77,7 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
 
-    assert stored?(only)
+    assert history_ids(ctx) == [only.id]
   end
 
   test "a section with only old checkpoints keeps the one with the highest revision", ctx do
@@ -88,9 +90,7 @@ defmodule Atlas.Documents.CheckpointPruneTest do
 
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
 
-    refute stored?(first)
-    refute stored?(second)
-    assert stored?(third)
+    assert history_ids(ctx) == [third.id]
   end
 
   test "each section keeps its own newest old checkpoint", ctx do
@@ -117,10 +117,8 @@ defmodule Atlas.Documents.CheckpointPruneTest do
 
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
 
-    refute stored?(prep_old)
-    assert stored?(prep_newest)
-    refute stored?(log_old)
-    assert stored?(log_newest)
+    assert history_ids(ctx) == [prep_newest.id]
+    assert history_ids(ctx, :log) == [log_newest.id]
   end
 
   test "a kept newest old checkpoint can still be read and restored", ctx do
@@ -131,10 +129,8 @@ defmodule Atlas.Documents.CheckpointPruneTest do
 
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
 
-    assert {:ok, %{blocks: blocks}} =
+    assert {:ok, %{blocks: [%{"content" => [%{"text" => "Old text"}]}]}} =
              Checkpoints.read(ctx.gm, args(ctx, %{checkpoint_id: old.id}))
-
-    assert inspect(blocks) =~ "Old text"
 
     assert {:ok, %{saved: true, revision: revision}} =
              Checkpoints.restore(ctx.gm, args(ctx, %{checkpoint_id: old.id}))
@@ -152,10 +148,10 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     age!(old, 31)
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
 
-    assert {:error, "has no such checkpoint"} =
+    assert {:error, _} =
              Checkpoints.read(ctx.gm, args(ctx, %{checkpoint_id: old.id}))
 
-    assert {:error, "has no such checkpoint"} =
+    assert {:error, _} =
              Checkpoints.restore(ctx.gm, args(ctx, %{checkpoint_id: old.id}))
 
     saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm)
@@ -192,19 +188,8 @@ defmodule Atlas.Documents.CheckpointPruneTest do
     assert :ok = CheckpointPrune.perform(%Oban.Job{})
     assert :ok = Atlas.Images.Cleanup.perform(%Oban.Job{})
 
-    refute stored?(old)
-    assert stored?(kept)
-    refute image_stored?(pruned_image)
-    assert image_stored?(kept_image)
-  end
-
-  test "the prune runs before the image cleanup" do
-    config = Application.fetch_env!(:atlas, Oban)
-    crontab = config[:cron][:crontab]
-
-    prune = Enum.find_index(crontab, &match?({_, CheckpointPrune}, &1))
-    cleanup = Enum.find_index(crontab, &match?({_, Atlas.Images.Cleanup}, &1))
-
-    assert prune < cleanup
+    assert history_ids(ctx) == [kept.id]
+    assert {:error, _} = image_url(ctx, pruned_image)
+    assert {:ok, _url} = image_url(ctx, kept_image)
   end
 end

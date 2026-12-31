@@ -103,19 +103,30 @@ defmodule Atlas.Campaigns.Session.DraftLog do
     end
   end
 
-  # ReqLLM raises when the API key is missing or the network is down. A raise would reach the
-  # client as a bare 500.
+  # ReqLLM raises when the API key is missing and returns an error when a request fails. Neither
+  # tells the GM what is wrong.
   defp ask(input, opts, context, prompt) do
-    AshAi.Actions.Prompt.run(input, Keyword.put(opts, :prompt, fn _, _ -> prompt end), context)
+    case AshAi.Actions.Prompt.run(
+           input,
+           Keyword.put(opts, :prompt, fn _, _ -> prompt end),
+           context
+         ) do
+      {:error, error} -> unavailable(error)
+      result -> result
+    end
   rescue
-    error ->
-      Logger.error("Draft log failed: " <> Exception.message(error))
+    error -> unavailable(error)
+  end
 
-      {:error,
-       Ash.Error.Changes.InvalidArgument.exception(
-         field: :id,
-         message:
-           "cannot be drafted now: the AI is not available. Check the server's OpenRouter key"
-       )}
+  defp unavailable(error) do
+    reason = if is_exception(error), do: Exception.message(error), else: inspect(error)
+    Logger.error("Draft log failed: " <> reason)
+
+    {:error,
+     Ash.Error.Changes.InvalidArgument.exception(
+       field: :id,
+       message:
+         "cannot be drafted now: the AI is not available. Check the server's OpenRouter key"
+     )}
   end
 end

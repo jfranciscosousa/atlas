@@ -77,7 +77,7 @@ defmodule Atlas.Images.FetchTest do
 
   test "stops a body above the size limit" do
     Req.Test.stub(Fetch, fn conn ->
-      Plug.Conn.send_resp(conn, 200, :binary.copy("a", Atlas.Images.Processor.max_bytes() + 1))
+      Plug.Conn.send_resp(conn, 200, :binary.copy("a", 26_214_401))
     end)
 
     assert {:error, "is larger than 25 MB"} = Fetch.download("https://x.example/a.png")

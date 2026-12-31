@@ -1,5 +1,6 @@
 defmodule AtlasWeb.PasswordControllerTest do
-  use AtlasWeb.ConnCase, async: true
+  # The log tests change the global log level.
+  use AtlasWeb.ConnCase, async: false
 
   @password "a-secure-password"
   @new_password "a-new-secure-password"
@@ -205,7 +206,7 @@ defmodule AtlasWeb.PasswordControllerTest do
     actor = Atlas.Fixtures.user_by_email("new@password-controller.example.com")
     other_user = Atlas.Fixtures.user_by_email("other@password-controller.example.com")
 
-    assert {:error, _error} =
+    assert {:error, %Ash.Error.Forbidden{}} =
              Ash.update(
                other_user,
                %{
@@ -256,7 +257,7 @@ defmodule AtlasWeb.PasswordControllerTest do
     browser = register_confirmed(conn)
 
     log =
-      ExUnit.CaptureLog.capture_log(fn ->
+      capture_debug_log(fn ->
         response =
           password_request(browser,
             current_password: "wrong-current-password",
@@ -266,6 +267,8 @@ defmodule AtlasWeb.PasswordControllerTest do
 
         assert response.status == 422
       end)
+
+    assert log =~ "Parameters:"
 
     refute log =~ "wrong-current-password"
     refute log =~ @new_password
@@ -277,7 +280,7 @@ defmodule AtlasWeb.PasswordControllerTest do
     browser = register_confirmed(conn)
 
     log =
-      ExUnit.CaptureLog.capture_log(fn ->
+      capture_debug_log(fn ->
         response =
           password_request(browser,
             current_password: @password,
@@ -288,8 +291,22 @@ defmodule AtlasWeb.PasswordControllerTest do
         assert response.status == 200
       end)
 
+    assert log =~ "Parameters:"
+
     refute log =~ @password
     refute log =~ @new_password
+  end
+
+  # The test log level hides request parameters, so raise it while capturing.
+  defp capture_debug_log(fun) do
+    level = Logger.level()
+    Logger.configure(level: :debug)
+
+    try do
+      ExUnit.CaptureLog.capture_log(fun)
+    after
+      Logger.configure(level: level)
+    end
   end
 
   defp password_request(conn, input) do

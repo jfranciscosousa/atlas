@@ -45,7 +45,7 @@ function runCheck(dir, ...args) {
   return spawnSync(process.execPath, [checkPath, ...args], { cwd: dir, encoding: "utf8" });
 }
 
-test("parseNameStatus reads modified, added, deleted and renamed files", () => {
+test("changed files keep their status, and a rename keeps both paths", () => {
   assert.deepEqual(check.parseNameStatus("M\0a\0A\0b\0D\0c\0R100\0old\0new\0"), [
     { status: "M", path: "a" },
     { status: "A", path: "b" },
@@ -54,7 +54,7 @@ test("parseNameStatus reads modified, added, deleted and renamed files", () => {
   ]);
 });
 
-test("classifyPath names each repository surface", () => {
+test("each changed file belongs to a repository surface", () => {
   assert.equal(check.classifyPath("apps/api/lib/atlas/search.ex"), "api");
   assert.equal(check.classifyPath("apps/web/src/lib/rpc.ts"), "web");
   assert.equal(check.classifyPath("packages/api-client/src/ash_rpc.ts"), "api-client");
@@ -87,7 +87,7 @@ test("API-only changes select the API precommit; anything else falls back to roo
   assert.equal(check.choosePrecommit(new Set()), null);
 });
 
-test("test path helpers map source files to focused tests", () => {
+test("each source file maps to its focused test file", () => {
   assert.equal(check.apiTestFor("apps/api/lib/atlas/search.ex"), "apps/api/test/atlas/search_test.exs");
   assert.equal(check.webTestFor("apps/web/src/lib/rpc.ts"), "apps/web/src/lib/rpc.test.ts");
   assert.equal(check.webTestFor("apps/web/src/lib/rpc.tsx"), "apps/web/src/lib/rpc.test.tsx");
@@ -95,7 +95,7 @@ test("test path helpers map source files to focused tests", () => {
   assert.equal(check.scriptTestFor("scripts/api-inspect.cjs"), "scripts/api-inspect.test.cjs");
 });
 
-test("recommendTests finds existing tests and falls back to stale API tests", () => {
+test("existing focused tests are recommended, and stale API tests when none matches", () => {
   const { commands, unmatchedWeb } = check.recommendTests(
     [
       { status: "M", path: "apps/api/test/atlas/search/match_test.exs" },
@@ -132,18 +132,25 @@ test("renames use the destination path and deletions fall back to stale tests", 
   assert.deepEqual(deleted.commands, ["(cd apps/api && mix test --stale)"]);
 });
 
-test("quote route parameters and flag API files outside stale coverage", () => {
+test("a test path with a route parameter is quoted for the shell", () => {
   const dir = tempRepo();
   write(dir, "README.md");
   publishBase(dir);
   write(dir, "apps/web/src/routes/$id.test.tsx");
-  write(dir, "apps/api/config/test.exs");
   const result = runCheck(dir, "--dry-run");
   assert.ok(result.stdout.includes("vitest run 'src/routes/$id.test.tsx'"));
+});
+
+test("API files that stale tests cannot see are listed for a manual choice", () => {
+  const dir = tempRepo();
+  write(dir, "README.md");
+  publishBase(dir);
+  write(dir, "apps/api/config/test.exs");
+  const result = runCheck(dir, "--dry-run");
   assert.match(result.stdout, /Choose API tests manually.*\n  apps\/api\/config\/test.exs/);
 });
 
-test("runCommand returns the command exit status", () => {
+test("the exit status of a check command is passed on", () => {
   assert.equal(check.runCommand(process.execPath, ["-e", "process.exit(0)"], process.cwd()), 0);
   assert.equal(check.runCommand(process.execPath, ["-e", "process.exit(7)"], process.cwd()), 7);
 });
@@ -219,12 +226,18 @@ test("dry run explains a missing origin/master", () => {
   assert.match(result.stderr, /Cannot find origin\/master/);
 });
 
-test("the script returns the precommit exit status", () => {
+test("the precommit does not run in the main checkout", () => {
   const dir = tempRepo();
   write(dir, "README.md", "base\n");
   publishBase(dir);
   write(dir, "README.md", "changed\n");
   assert.match(runCheck(dir).stderr, /linked worktree/);
+});
+
+test("the script returns the precommit exit status", () => {
+  const dir = tempRepo();
+  write(dir, "README.md", "base\n");
+  publishBase(dir);
   const worktree = join(dir, "linked");
   execFileSync("git", ["worktree", "add", "-q", "--detach", worktree], { cwd: dir });
   write(worktree, "README.md", "changed\n");

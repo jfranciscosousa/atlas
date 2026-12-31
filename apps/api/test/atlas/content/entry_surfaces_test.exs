@@ -79,17 +79,13 @@ defmodule Atlas.Content.EntrySurfacesTest do
       assert [%{section: :secret_notes}] = hit.sections
     end
 
-    test "the kinds filter works for entries, and archived entries are still found", ctx do
+    test "the kinds filter narrows search to the selected kind", ctx do
       entry(ctx.gm, ctx.campaign, :npc, "Ashford")
       entry(ctx.gm, ctx.campaign, :location, "Ashford Keep")
-      old = entry(ctx.gm, ctx.campaign, :item, "Ashford blade")
+      entry(ctx.gm, ctx.campaign, :item, "Ashford blade")
 
-      assert [{:npc, _}] = hits(ctx.gm, "ashford", %{kinds: [:npc]})
+      assert [{:npc, "Ashford"}] = hits(ctx.gm, "ashford", %{kinds: [:npc]})
       assert 3 == length(hits(ctx.gm, "ashford"))
-
-      Ash.update!(old, %{}, action: :archive, actor: ctx.gm)
-      assert 3 == length(hits(ctx.gm, "ashford"))
-      assert [%{archived: true}] = Enum.filter(search(ctx.gm, "ashford").hits, & &1.archived)
     end
 
     test "a player finds an archived shown entry, and never an archived hidden one", ctx do
@@ -99,7 +95,12 @@ defmodule Atlas.Content.EntrySurfacesTest do
 
       assert [{:item, "Zephyr blade"}] = hits(ctx.player, "zephyr")
       assert [%{archived: true}] = search(ctx.player, "zephyr").hits
-      assert 2 == length(hits(ctx.gm, "zephyr"))
+
+      assert ["Zephyr blade", "Zephyr secret"] ==
+               Enum.sort(
+                 for %{title: title, archived: true} <- search(ctx.gm, "zephyr").hits,
+                     do: title
+               )
     end
 
     test "the archived filter keeps active and archived entries apart", ctx do
@@ -136,15 +137,16 @@ defmodule Atlas.Content.EntrySurfacesTest do
     end
 
     test "offset reads the next page of the ranked hits, and more says when it ends", ctx do
-      for n <- 1..5, do: entry(ctx.gm, ctx.campaign, :npc, "Pilot #{n}", %{shown: true})
+      for n <- 1..5 do
+        pilot = entry(ctx.gm, ctx.campaign, :npc, "Pilot #{n}", %{shown: true})
+        blocks = for index <- 1..n, do: paragraph("Pilot", "b#{index}")
+        save_section!(Entry, pilot.id, :description, blocks, ctx.gm)
+      end
 
       page = fn offset -> search(ctx.gm, "pilot", %{limit: 2, offset: offset}) end
-      all = for hit <- search(ctx.gm, "pilot", %{limit: 5}).hits, do: hit.id
-
-      assert %{more: true, hits: first} = page.(0)
-      assert %{more: true, hits: second} = page.(2)
-      assert %{more: false, hits: third} = page.(4)
-      assert all == Enum.map(first ++ second ++ third, & &1.id)
+      assert %{more: true, hits: [%{title: "Pilot 5"}, %{title: "Pilot 4"}]} = page.(0)
+      assert %{more: true, hits: [%{title: "Pilot 3"}, %{title: "Pilot 2"}]} = page.(2)
+      assert %{more: false, hits: [%{title: "Pilot 1"}]} = page.(4)
 
       assert %{more: false, hits: []} = page.(6)
     end

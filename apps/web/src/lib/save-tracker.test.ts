@@ -14,7 +14,7 @@ function setup() {
   return { tracker, seen };
 }
 
-test("classifyFrame tracks sync step 2 and update only", () => {
+test("only sync step 2 and update frames count as saves", () => {
   assert.equal(classifyFrame(new Uint8Array([0, 0, 1])), undefined);
   assert.equal(classifyFrame(new Uint8Array([0, 1, 0])), "step2");
   assert.equal(classifyFrame(new Uint8Array([0, 2, 0])), "update");

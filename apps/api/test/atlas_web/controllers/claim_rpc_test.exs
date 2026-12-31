@@ -44,8 +44,9 @@ defmodule AtlasWeb.ClaimRpcTest do
            } = prepare(ctx)
 
     assert "/claim/" <> _ = path
+  end
 
-    # The GM may not leave the label out.
+  test "an unclaimed character needs a player label", ctx do
     refute rpc(ctx.gm, "create_unclaimed_character", %{
              input: %{campaignId: ctx.campaign_id, playerLabel: ""},
              fields: ["id"]
@@ -109,18 +110,25 @@ defmodule AtlasWeb.ClaimRpcTest do
     assert %{"data" => [%{"isMine" => true}, %{"isMine" => true}]} = characters(ctx.player, ctx)
   end
 
-  test "the GM cannot claim, and an unknown token fails like a used one", ctx do
+  test "the GM cannot claim", ctx do
     assert %{"data" => prepared} = prepare(ctx)
 
     assert %{"success" => false, "errors" => [%{"message" => message} | _]} =
              claim(ctx.gm, token_of(prepared))
 
     assert message =~ "GM"
+  end
 
-    assert %{"success" => false, "errors" => [%{"message" => message} | _]} =
-             claim(ctx.player, "nope")
+  test "an unknown token fails like a used one", ctx do
+    assert %{"data" => prepared} = prepare(ctx)
+    assert %{"success" => true} = claim(ctx.player, token_of(prepared))
 
-    assert message =~ "no longer valid"
+    for token <- [token_of(prepared), "nope"] do
+      assert %{"success" => false, "errors" => [%{"message" => message} | _]} =
+               claim(ctx.member, token)
+
+      assert message =~ "no longer valid"
+    end
   end
 
   test "a player never reads the claim link of an unclaimed character", ctx do
@@ -166,7 +174,8 @@ defmodule AtlasWeb.ClaimRpcTest do
       assert %{"success" => true} = claim(ctx.player, token)
 
       for t <- [token, "nope"] do
-        assert %{"error" => _} = build_conn() |> get("/api/claims/" <> t) |> json_response(404)
+        assert build_conn() |> get("/api/claims/" <> t) |> json_response(404) ==
+                 %{"error" => "This claim link is no longer valid."}
       end
     end
   end

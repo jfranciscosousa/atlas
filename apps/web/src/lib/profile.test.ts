@@ -78,12 +78,18 @@ test("avatar uploads resolve data URLs and report file read errors", async () =>
   const dataUrl = "data:image/png;base64,iVBORw0KGgo=";
   let fail = false;
   class TestFileReader {
-    result = dataUrl;
+    result: string | null = null;
     onload?: () => void;
     onerror?: () => void;
     readAsDataURL() {
-      if (fail) this.onerror?.();
-      else this.onload?.();
+      // A failed read of a real FileReader leaves no result.
+      if (fail) {
+        this.result = null;
+        this.onerror?.();
+      } else {
+        this.result = dataUrl;
+        this.onload?.();
+      }
     }
   }
   const original = Object.getOwnPropertyDescriptor(globalThis, "FileReader");

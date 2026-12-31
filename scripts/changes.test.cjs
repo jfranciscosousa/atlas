@@ -48,7 +48,7 @@ function commit(root, message) {
   git(root, "commit", "-qm", message);
 }
 
-test("parseNumstat reads binary, rename, tab and newline paths", () => {
+test("line counts are read for binary files, renames and paths with tabs or newlines", () => {
   const output = Buffer.from(
     [
       "-\t-\timage.png\0",
@@ -71,7 +71,7 @@ test("parseNumstat reads binary, rename, tab and newline paths", () => {
   ]);
 });
 
-test("parseNameStatus reads modified, deleted, renamed and odd paths", () => {
+test("modified, deleted, renamed and odd paths keep their status", () => {
   const output = Buffer.from(
     [
       "M\0src/app.ts\0",
@@ -88,7 +88,7 @@ test("parseNameStatus reads modified, deleted, renamed and odd paths", () => {
   ]);
 });
 
-test("classifyPath separates production, tests, generated and other files", () => {
+test("changed files count as production, tests, generated or other", () => {
   assert.equal(classifyPath("apps/web/src/session.tsx"), "production");
   assert.equal(classifyPath("apps/api/lib/atlas/notes.ex"), "production");
   assert.equal(classifyPath("scripts/changes"), "production");
@@ -103,14 +103,14 @@ test("classifyPath separates production, tests, generated and other files", () =
   assert.equal(classifyPath(".github/workflows/ci.yml"), "other");
 });
 
-test("formatPath quotes paths that would break one-line output", () => {
+test("paths that would break one-line output are quoted", () => {
   assert.equal(formatPath("src/app.ts"), "src/app.ts");
   assert.equal(formatPath("src/old name.ts"), '"src/old name.ts"');
   assert.equal(formatPath("src/line\nbreak.ts"), '"src/line\\nbreak.ts"');
   assert.equal(formatPath('src/quote"name.ts'), '"src/quote\\"name.ts"');
 });
 
-test("parseAddedLines keeps new-file line numbers and ignores patch headers", () => {
+test("added lines keep their new-file line numbers, without patch headers", () => {
   const patch = [
     "diff --git a/src/app.ts b/src/app.ts",
     "--- a/src/app.ts",
@@ -134,7 +134,7 @@ test("parseAddedLines keeps new-file line numbers and ignores patch headers", ()
   ]);
 });
 
-test("findRepeatedBlocks flags repeated added blocks and skips generated files", () => {
+test("repeated added blocks are reported, except in generated files", () => {
   const block = ["const alpha = 1;", "const beta = 2;", "const gamma = 3;", "const delta = 4;", "const epsilon = 5;", "const zeta = 6;"];
   const sources = [
     {
@@ -163,7 +163,7 @@ test("findRepeatedBlocks flags repeated added blocks and skips generated files",
 
 });
 
-test("findRepeatedBlocks ignores short or trivial added blocks", () => {
+test("short or trivial added blocks are not reported as repeated", () => {
   const sources = [
     {
       path: "src/a.ts",
@@ -189,7 +189,7 @@ test("findRepeatedBlocks ignores short or trivial added blocks", () => {
   assert.deepEqual(findRepeatedBlocks(sources), []);
 });
 
-test("script summarizes staged, unstaged and untracked changes with odd files", t => {
+test("scripts/changes summarizes staged, unstaged and untracked changes with odd files", t => {
   const root = initRepo();
   t.after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -258,6 +258,13 @@ test("script summarizes staged, unstaged and untracked changes with odd files", 
   assert.match(duplication, /src\/app\.ts:4/);
   assert.ok(duplication.includes(`${JSON.stringify("src/new feature.ts")}:1`));
   assert.doesNotMatch(duplication, /ash_types|const alpha/);
+});
+
+test("scripts/changes compares with --base, and fails when the default base is missing", t => {
+  const root = initRepo();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  write(root, "src/app.ts", "line 1\n");
+  commit(root, "base");
 
   const explicitBase = spawnSync(process.execPath, [SCRIPT, "--base", "HEAD"], { cwd: root, encoding: "utf8" });
   assert.equal(explicitBase.status, 0, explicitBase.stderr);
@@ -266,8 +273,10 @@ test("script summarizes staged, unstaged and untracked changes with odd files", 
   const defaultBase = spawnSync(process.execPath, [SCRIPT], { cwd: root, encoding: "utf8" });
   assert.equal(defaultBase.status, 1);
   assert.match(defaultBase.stderr, /cannot resolve base "origin\/master"/);
+});
 
-  const help = spawnSync(process.execPath, [SCRIPT, "--help"], { cwd: root, encoding: "utf8" });
+test("scripts/changes --help shows the usage", () => {
+  const help = spawnSync(process.execPath, [SCRIPT, "--help"], { encoding: "utf8" });
   assert.equal(help.status, 0);
   assert.match(help.stdout, /Usage: scripts\/changes/);
 });

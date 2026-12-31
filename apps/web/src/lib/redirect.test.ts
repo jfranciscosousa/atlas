@@ -8,7 +8,7 @@ import {
   safeRedirect,
 } from "./redirect.ts";
 
-test("safeRedirect drops other origins and non-strings", () => {
+test("a redirect destination that is not a path of this site is dropped", () => {
   for (const value of [
     "https://evil.example",
     "//evil.example",

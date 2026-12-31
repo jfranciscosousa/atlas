@@ -170,28 +170,9 @@ defmodule AtlasWeb.CharacterRpcTest do
              })
   end
 
-  test "a player cannot read a hidden GM note, and non-members cannot list players", ctx do
+  test "a non-member cannot list the characters", ctx do
     assert %{"data" => %{"token" => token}} = invite(ctx)
     assert %{"success" => true} = join(ctx.player, token)
-
-    assert %{"success" => true, "data" => %{"id" => note_id}} =
-             rpc(ctx.gm, "create_note", %{
-               input: %{campaignId: ctx.campaign_id, title: "Secret plot"},
-               fields: ["id"]
-             })
-
-    assert %{"success" => true, "data" => []} =
-             rpc(ctx.player, "list_notes", %{
-               input: %{campaignId: ctx.campaign_id},
-               fields: ["id"]
-             })
-
-    assert not_found?(rpc(ctx.player, "get_note", %{getBy: %{id: note_id}, fields: ["id"]}))
-
-    refute rpc(ctx.stranger, "create_note", %{
-             input: %{campaignId: ctx.campaign_id, title: "Mine"},
-             fields: ["id"]
-           })["success"]
 
     assert %{"success" => true, "data" => []} =
              rpc(ctx.stranger, "list_characters", %{
@@ -362,13 +343,11 @@ defmodule AtlasWeb.CharacterRpcTest do
       end
     end
 
-    test "a player cannot set the status of their own character", ctx do
-      refute set_status(ctx.player, ctx.character_id, "dead")["success"]
-      assert status_of(ctx.gm, ctx) == "active"
-    end
+    test "nobody but the GM sets the status, not even the player of the character", ctx do
+      for who <- [ctx.player, ctx.stranger] do
+        refute set_status(who, ctx.character_id, "dead")["success"]
+      end
 
-    test "a stranger cannot set the status", ctx do
-      refute set_status(ctx.stranger, ctx.character_id, "dead")["success"]
       assert status_of(ctx.gm, ctx) == "active"
     end
 

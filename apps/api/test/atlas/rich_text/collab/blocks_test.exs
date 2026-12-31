@@ -169,12 +169,13 @@ defmodule Atlas.RichText.Collab.BlocksTest do
       assert texts(doc) == ["Y", {"A", ["A1", "X"]}, "B", {"C", ["Z"]}, "W"]
     end
 
-    test "insert reports a block that does not exist" do
-      assert {:error, message} = Blocks.insert(seeded(), {:after, "nope"}, [block("x", "X")])
-      assert message =~ ~s(no block has id "nope")
+    test "an insert at an unknown block ID leaves the section unchanged" do
+      doc = seeded()
+      assert {:error, _} = Blocks.insert(doc, {:after, "nope"}, [block("x", "X")])
+      assert texts(doc) == [{"A", ["A1"]}, "B", "C"]
     end
 
-    test "set_content changes one block and keeps its id and nested blocks" do
+    test "an edited block keeps its ID and nested blocks" do
       doc = seeded()
       {:ok, [a | _]} = Blocks.project(doc)
 
@@ -192,11 +193,17 @@ defmodule Atlas.RichText.Collab.BlocksTest do
       assert texts(doc) == [{"New", ["A1"]}, "B", "C"]
     end
 
-    test "delete removes a block with its nested blocks and an emptied nested group" do
+    test "deleting the last nested block leaves its parent with no children" do
       doc = seeded()
       :ok = Blocks.delete(doc, "a1")
       assert {:ok, [%{"id" => "a", "children" => []}, _, _]} = Blocks.project(doc)
 
+      [root] = doc |> Yex.Doc.get_array(Blocks.fragment()) |> Yex.Array.to_list()
+      assert %{"children" => [%{"children" => [%{"tag" => "paragraph"}]} | _]} = tree(root)
+    end
+
+    test "deleting a parent also removes its nested blocks" do
+      doc = seeded()
       :ok = Blocks.delete(doc, "a")
       assert texts(doc) == ["B", "C"]
     end
@@ -217,9 +224,10 @@ defmodule Atlas.RichText.Collab.BlocksTest do
       assert texts(doc) == [{"B", ["C"]}, {"A", ["A1"]}]
     end
 
-    test "a block cannot move into itself" do
-      assert {:error, message} = Blocks.move(seeded(), "a", {:into, "a1"})
-      assert message =~ "itself"
+    test "a block cannot move into its own nested blocks" do
+      doc = seeded()
+      assert {:error, _} = Blocks.move(doc, "a", {:into, "a1"})
+      assert texts(doc) == [{"A", ["A1"]}, "B", "C"]
     end
 
     test "an edit becomes an update that merges into another copy of the document" do
@@ -236,9 +244,13 @@ defmodule Atlas.RichText.Collab.BlocksTest do
       assert texts(doc) == [{"A", ["A1"]}, "B", "X", "C"]
     end
 
-    test "find and ids look into nested blocks" do
+    test "the list of block IDs includes nested blocks in document order" do
       {:ok, blocks} = Blocks.project(seeded())
       assert Blocks.ids(blocks) == ~w(a a1 b c)
+    end
+
+    test "a reader can look up a nested block by ID" do
+      {:ok, blocks} = Blocks.project(seeded())
       assert {:ok, %{"id" => "a1"}} = Blocks.find(blocks, "a1")
       assert {:error, _} = Blocks.find(blocks, "nope")
     end

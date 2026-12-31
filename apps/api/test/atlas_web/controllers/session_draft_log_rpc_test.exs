@@ -92,19 +92,21 @@ defmodule AtlasWeb.SessionDraftLogRpcTest do
     refute draft =~ "disagree"
   end
 
-  test "a failing model call returns a readable error", ctx do
-    Atlas.Fixtures.save_section!(
-      Atlas.Campaigns.Session,
-      ctx.session_id,
-      :log,
-      [paragraph("NO KEY")],
-      Atlas.Fixtures.user_by_email("gm@session-draft-log-rpc.example.com")
-    )
+  for {failure, log} <- [{"has no key", "NO KEY"}, {"cannot be reached", "NO NETWORK"}] do
+    test "the GM learns that the AI is not available when the provider #{failure}", ctx do
+      Atlas.Fixtures.save_section!(
+        Atlas.Campaigns.Session,
+        ctx.session_id,
+        :log,
+        [paragraph(unquote(log))],
+        Atlas.Fixtures.user_by_email("gm@session-draft-log-rpc.example.com")
+      )
 
-    assert %{"success" => false, "errors" => [%{"message" => message}]} =
-             draft(ctx.gm, ctx.session_id)
+      assert %{"success" => false, "errors" => [%{"message" => message}]} =
+               draft(ctx.gm, ctx.session_id)
 
-    assert message =~ "the AI is not available"
+      assert message =~ "the AI is not available"
+    end
   end
 
   test "a player and an outsider cannot ask for a draft", ctx do

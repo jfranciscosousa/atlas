@@ -8,8 +8,12 @@ test("generated campaign actions send same-origin cookies, CSRF, and typed RPC p
   const request = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(
-      async (_url: RequestInfo | URL, _options?: RequestInit) =>
-        Response.json({ success: true, data: {} })
+      async (_url: RequestInfo | URL, options?: RequestInit) => {
+        const { action } = JSON.parse(options?.body as string);
+        // A list action answers with rows, a create action with the new record.
+        const data = action === "list_campaigns" ? [] : { id: "c1" };
+        return Response.json({ success: true, data });
+      }
     );
   const config = rpcOptions({ csrfToken: "session-csrf" });
 

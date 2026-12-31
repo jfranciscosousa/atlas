@@ -1,15 +1,15 @@
 defmodule AtlasWeb.McpOAuthTest do
   use AtlasWeb.ConnCase, async: true
 
+  import AtlasWeb.McpHelpers, only: [ok!: 3]
   import AtlasWeb.RpcHelpers
 
   alias Atlas.Fixtures
 
   @redirect "https://claude.ai/api/mcp/auth_callback"
-  @verifier String.duplicate("v", 50)
-
-  defp challenge(verifier \\ @verifier),
-    do: Base.url_encode64(:crypto.hash(:sha256, verifier), padding: false)
+  # The PKCE example in RFC 7636, Appendix B.
+  @verifier "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+  @challenge "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
 
   defp register_client(conn) do
     body = %{client_name: "Claude", redirect_uris: [@redirect]}
@@ -23,7 +23,7 @@ defmodule AtlasWeb.McpOAuthTest do
         "response_type" => "code",
         "client_id" => client_id,
         "redirect_uri" => @redirect,
-        "code_challenge" => challenge(),
+        "code_challenge" => @challenge,
         "code_challenge_method" => "S256",
         "state" => "xyz"
       },
@@ -106,12 +106,14 @@ defmodule AtlasWeb.McpOAuthTest do
     assert "/connect?" <> _ = redirected_to(response)
   end
 
-  test "authorize rejects an unregistered redirect URI and a missing PKCE challenge", %{
-    conn: conn
-  } do
+  test "authorize rejects an unregistered redirect URI", %{conn: conn} do
     client_id = register_client(conn)
     other = authorize_params(client_id, %{"redirect_uri" => "https://evil.example/cb"})
     assert get(build_conn(), "/oauth/authorize", other).status == 400
+  end
+
+  test "authorize rejects a plain PKCE challenge", %{conn: conn} do
+    client_id = register_client(conn)
     plain = authorize_params(client_id, %{"code_challenge_method" => "plain"})
     assert get(build_conn(), "/oauth/authorize", plain).status == 400
   end
@@ -143,8 +145,8 @@ defmodule AtlasWeb.McpOAuthTest do
     refute url =~ "code="
   end
 
-  test "the full flow gives access to the GM's campaigns and revoking ends it", %{conn: conn} do
-    {signed_in, _client_id, _code, tokens} = connect_client(conn, "gm@mcp-oauth.example.com")
+  test "the GM can let an MCP client read campaigns and prep", %{conn: conn} do
+    {_signed_in, _client_id, _code, tokens} = connect_client(conn, "gm@mcp-oauth.example.com")
     gm = Fixtures.user_by_email("gm@mcp-oauth.example.com")
     campaign = Fixtures.campaign(gm, "The Sunken Keep")
 
@@ -161,23 +163,22 @@ defmodule AtlasWeb.McpOAuthTest do
 
     assert %{"token_type" => "Bearer", "access_token" => access, "refresh_token" => _} = tokens
 
-    list = mcp(access, "tools/call", %{name: "list_campaigns", arguments: %{}})
-    assert list.status == 200
-    assert list.resp_body =~ "The Sunken Keep"
+    assert [%{"name" => "The Sunken Keep"}] = ok!(access, "list_campaigns", %{})
 
-    sessions =
-      mcp(access, "tools/call", %{
-        name: "list_sessions",
-        arguments: %{input: %{campaign_id: campaign.id}}
-      })
+    assert [%{"number" => 1} = summary] =
+             ok!(access, "list_sessions", %{input: %{campaign_id: campaign.id}})
 
-    assert sessions.resp_body =~ "number"
-    refute sessions.resp_body =~ "prep_json"
+    refute Map.has_key?(summary, "prep")
+    refute Map.has_key?(summary, "prep_json")
 
-    read =
-      mcp(access, "tools/call", %{name: "get_session", arguments: %{input: %{id: session.id}}})
+    assert %{"prep" => [%{"content" => [%{"text" => "Secret twist"}]}]} =
+             ok!(access, "get_session", %{input: %{id: session.id}})
+  end
 
-    assert read.resp_body =~ "Secret twist"
+  test "the account can revoke an MCP connection", %{conn: conn} do
+    {signed_in, _client_id, _code, tokens} = connect_client(conn, "revoke@mcp-oauth.example.com")
+    access = tokens["access_token"]
+    assert mcp(access, "tools/list").status == 200
 
     assert %{"data" => [%{"id" => id, "clientName" => "Claude"}]} =
              rpc(signed_in, "list_mcp_connections", %{fields: ["id", "clientName"]})
@@ -202,20 +203,27 @@ defmodule AtlasWeb.McpOAuthTest do
              build_conn() |> exchange(client_id, code) |> json_response(400)
   end
 
-  test "a wrong PKCE verifier or client fails the exchange", %{conn: conn} do
+  test "a wrong PKCE verifier fails the exchange", %{conn: conn} do
     signed_in = register(conn, "pkce@mcp-oauth.example.com")
     client_id = register_client(build_conn())
-    other_client = register_client(build_conn())
-    params = authorize_params(client_id, %{"decision" => "approve"})
 
-    code = signed_in |> decide(params) |> code_from()
+    code =
+      signed_in |> decide(authorize_params(client_id, %{"decision" => "approve"})) |> code_from()
 
     bad =
       build_conn() |> exchange(client_id, code, %{"code_verifier" => String.duplicate("x", 50)})
 
     assert bad.status == 400
+  end
 
-    code = signed_in |> decide(params) |> code_from()
+  test "another client cannot exchange the code", %{conn: conn} do
+    signed_in = register(conn, "other-client@mcp-oauth.example.com")
+    client_id = register_client(build_conn())
+    other_client = register_client(build_conn())
+
+    code =
+      signed_in |> decide(authorize_params(client_id, %{"decision" => "approve"})) |> code_from()
+
     assert build_conn() |> exchange(other_client, code) |> Map.fetch!(:status) == 400
   end
 

@@ -48,8 +48,12 @@ defmodule Atlas.RichText.Collab.AwarenessTest do
                Yex.Awareness.get_states(awareness)
     end
 
-    test "a removal is a null state" do
-      assert {:ok, [{9, 5, nil}]} = Awareness.decode_frame(Awareness.encode_frame(9, 5, nil))
+    test "a reader can decode a presence removal" do
+      assert {:ok, [{9, 5, nil}]} = Awareness.decode_frame(<<1, 8, 1, 9, 5, 4, "null">>)
+    end
+
+    test "a server frame tells a reader to remove a person" do
+      assert Awareness.encode_frame(9, 5, nil) == <<1, 8, 1, 9, 5, 4, "null">>
     end
 
     test "bytes that are not a frame give an error" do
@@ -89,7 +93,7 @@ defmodule Atlas.RichText.Collab.AwarenessTest do
     end
 
     test "a removal alone holds nothing to relay; a removal beside a state is skipped" do
-      assert :none = Awareness.client_cursor(Awareness.encode_frame(1, 2, nil))
+      assert :none = Awareness.client_cursor(<<1, 8, 1, 1, 2, 4, "null">>)
 
       json = Jason.encode!(%{"cursor" => @cursor})
       update = <<2, 5, 9, 4, "null", 1, 1, varuint(byte_size(json))::binary, json::binary>>
@@ -100,11 +104,16 @@ defmodule Atlas.RichText.Collab.AwarenessTest do
 
     test "two states in one frame are refused" do
       json = Jason.encode!(%{"cursor" => @cursor})
-      entry = <<1, 1, varuint(byte_size(json))::binary, json::binary>>
-      update = <<2, entry::binary, entry::binary>>
+      state = <<1, varuint(byte_size(json))::binary, json::binary>>
 
-      assert :error =
-               Awareness.client_cursor(<<1, varuint(byte_size(update))::binary, update::binary>>)
+      for second_id <- [1, 2] do
+        update = <<2, 1, state::binary, second_id, state::binary>>
+
+        assert :error =
+                 Awareness.client_cursor(
+                   <<1, varuint(byte_size(update))::binary, update::binary>>
+                 )
+      end
     end
 
     test "a cursor with the wrong shape is refused" do

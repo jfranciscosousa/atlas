@@ -50,7 +50,7 @@ defmodule Atlas.RichText.CollabLockOrderTest do
     end)
   end
 
-  # The test waits on the batch itself: `Task.yield/2` ends early only if the batch finished.
+  # No edit interface reports when a write is waiting for a database lock.
   defp wait_until_blocked(batch) do
     blocked? =
       committed(fn ->
@@ -71,7 +71,7 @@ defmodule Atlas.RichText.CollabLockOrderTest do
     end
   end
 
-  test "a batch waits for all its section locks before it locks a row" do
+  test "a batch and an edit of one of its sections both finish without a deadlock" do
     {gm, campaign, entry, entries} =
       committed(fn ->
         gm = Fixtures.user()

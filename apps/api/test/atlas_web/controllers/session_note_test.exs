@@ -50,6 +50,9 @@ defmodule AtlasWeb.SessionNoteTest do
 
   defp ids(notes), do: Enum.map(notes, & &1["id"])
 
+  defp fetch(who, id, fields \\ @fields),
+    do: rpc(who, "get_note", %{getBy: %{id: id}, fields: fields})["data"]
+
   defp readable?(who, id),
     do: rpc(who, "get_note", %{getBy: %{id: id}, fields: @fields})["success"]
 
@@ -199,13 +202,7 @@ defmodule AtlasWeb.SessionNoteTest do
         |> Ash.read!(authorize?: false)
         |> Enum.find(&(to_string(&1.email) == "ann@session-note.example.com"))
 
-      {:ok,
-       Map.merge(ctx, %{
-         gm_token: token_for(gm),
-         ann_token: token_for(ann),
-         gm_user: gm,
-         ann_user: ann
-       })}
+      {:ok, Map.merge(ctx, %{gm_token: token_for(gm), ann_token: token_for(ann)})}
     end
 
     test "MCP advertises a required, nullable session UUID", ctx do
@@ -236,7 +233,21 @@ defmodule AtlasWeb.SessionNoteTest do
         }
       })
 
-      original = Ash.get!(Atlas.Content.Note, id, actor: ctx.gm_user)
+      unchanged = [
+        "title",
+        "visibility",
+        "isOwner",
+        "ownerName",
+        "bodyJson",
+        "bodyRevision",
+        "bodySchemaVersion"
+      ]
+
+      original = fetch(ctx.gm, id, unchanged)
+
+      assert %{"isOwner" => true, "bodyJson" => [%{"content" => [%{"text" => "GM secret"}]}]} =
+               original
+
       second = create_session(ctx.gm, ctx.campaign_id)
 
       for session_id <- [ctx.session_id, second, nil, nil] do
@@ -265,19 +276,7 @@ defmodule AtlasWeb.SessionNoteTest do
         assert result["session_id"] == session_id
         assert result["visibility"] == "only_me"
 
-        stored = Ash.get!(Atlas.Content.Note, id, actor: ctx.gm_user)
-        assert stored.session_id == session_id
-
-        for field <- [
-              :body_json,
-              :body_revision,
-              :body_schema_version,
-              :visibility,
-              :title,
-              :owner_id
-            ] do
-          assert Map.fetch!(stored, field) == Map.fetch!(original, field)
-        end
+        assert fetch(ctx.gm, id, unchanged) == original
 
         read = AtlasWeb.McpHelpers.ok!(ctx.gm_token, "get_note", %{input: %{id: id}})
         assert read["session_id"] == session_id
@@ -327,11 +326,10 @@ defmodule AtlasWeb.SessionNoteTest do
                  })
       end
 
-      assert Ash.get!(Atlas.Content.Note, private, actor: ctx.gm_user).session_id ==
-               ctx.session_id
-
-      assert Ash.get!(Atlas.Content.Note, shared, actor: ctx.gm_user).session_id == ctx.session_id
-      assert Ash.get!(Atlas.Content.Note, player_note, actor: ctx.ann_user).session_id == nil
+      session_id = ctx.session_id
+      assert %{"sessionId" => ^session_id} = fetch(ctx.gm, private)
+      assert %{"sessionId" => ^session_id} = fetch(ctx.gm, shared)
+      assert %{"sessionId" => nil} = fetch(ctx.ann, player_note)
     end
 
     test "MCP rejects omitted session input instead of reporting an unchanged success", ctx do
@@ -348,7 +346,7 @@ defmodule AtlasWeb.SessionNoteTest do
                  fields: @fields
                })
 
-      assert Ash.get!(Atlas.Content.Note, id, actor: ctx.gm_user).session_id == ctx.session_id
+      assert fetch(ctx.gm, id)["sessionId"] == ctx.session_id
     end
 
     test "MCP and the app list and read session notes the same way", ctx do

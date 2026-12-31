@@ -60,16 +60,14 @@ test("an upload over 25 MB is refused before any request", async () => {
   );
 });
 
-test("the resolver caches a signed URL, refreshes it after the TTL, and drops failures", async () => {
+test("a signed URL is cached and requested again after its lifetime", async () => {
   let time = 0;
   let calls = 0;
-  let fail = false;
   const resolve = createImageResolver({
     ttlMs: 1000,
     now: () => time,
     fetchUrl: async id => {
       calls++;
-      if (fail) throw new Error("denied");
       return `/api/images/${id}-${calls}`;
     },
   });
@@ -78,16 +76,30 @@ test("the resolver caches a signed URL, refreshes it after the TTL, and drops fa
   assert.equal(await resolve("atlas-image:a"), "/api/images/a-1");
   time = 1001;
   assert.equal(await resolve("atlas-image:a"), "/api/images/a-2");
+});
 
+test("an address that is not an image reference stays as it is", async () => {
+  const resolve = createImageResolver({
+    fetchUrl: async () => assert.fail("must not fetch"),
+  });
   assert.equal(
     await resolve("https://example.com/x.png"),
     "https://example.com/x.png"
   );
+});
 
-  fail = true;
+test("a failed signed URL request is tried again", async () => {
+  let fail = true;
+  const resolve = createImageResolver({
+    fetchUrl: async id => {
+      if (fail) throw new Error("denied");
+      return `/api/images/${id}`;
+    },
+  });
+
   await assert.rejects(resolve("atlas-image:b"), /denied/);
   fail = false;
-  assert.equal(await resolve("atlas-image:b"), "/api/images/b-4");
+  assert.equal(await resolve("atlas-image:b"), "/api/images/b");
 });
 
 test("a primed reference resolves to the local URL without a fetch", async () => {

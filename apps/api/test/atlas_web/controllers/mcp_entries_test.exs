@@ -45,14 +45,22 @@ defmodule AtlasWeb.McpEntriesTest do
     assert 6 == length(list(ctx.token, ctx))
   end
 
-  test "rename, hide, show, archive and restore; nothing is deleted", ctx do
+  test "the GM can rename a world entry", ctx do
     %{"id" => id} = create(ctx, "item", "Sword")
 
     assert %{"name" => "Blade"} =
              ok!(ctx.token, "rename_entry", %{id: id, input: %{name: "Blade"}})
+  end
+
+  test "the GM can show and hide a world entry", ctx do
+    %{"id" => id} = create(ctx, "item", "Sword")
 
     assert %{"hidden" => false} = show(ctx, id)
     assert %{"hidden" => true} = show(ctx, id, true)
+  end
+
+  test "the GM can archive a world entry and restore it to the default list", ctx do
+    %{"id" => id} = create(ctx, "item", "Sword")
 
     assert %{"archived_at" => at} = ok!(ctx.token, "archive_entry", %{id: id})
     assert at
@@ -60,9 +68,12 @@ defmodule AtlasWeb.McpEntriesTest do
     assert [%{"id" => ^id}] = list(ctx.token, ctx, %{archived: true})
     refute ok!(ctx.token, "restore_entry", %{id: id})["archived_at"]
     assert [%{"id" => ^id}] = list(ctx.token, ctx)
+  end
 
-    refute Enum.any?(tool_names(ctx.token), &String.contains?(&1, "delete"))
-    assert "archive_entry" in tool_names(ctx.token)
+  test "MCP offers archiving, not deletion", ctx do
+    names = tool_names(ctx.token)
+    refute Enum.any?(names, &String.contains?(&1, "delete"))
+    assert "archive_entry" in names
   end
 
   test "list_entries filters by kind", ctx do
@@ -167,7 +178,7 @@ defmodule AtlasWeb.McpEntriesTest do
                })
     end
 
-    test "a player cannot edit a shown entry or read its secret notes", ctx do
+    test "a player can read but cannot edit the description of a shown entry", ctx do
       %{"id" => id} = create(ctx, "npc", "Vex")
       show(ctx, id)
 

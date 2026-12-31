@@ -395,9 +395,11 @@ defmodule AtlasWeb.EntryRpcTest do
         {app, token} = viewer(ctx, who)
         readable = app |> list(ctx) |> Map.new(&{&1["id"], &1["name"]})
         app_labels = Enum.map([vex, spy], &Map.get(readable, &1["id"], "Restricted entry"))
+        spy_label = if who == :gm, do: "Spy", else: "Restricted entry"
+        assert app_labels == ["Vex", spy_label]
 
         %{"body" => [%{"content" => content}]} = ok!(token, "get_note", %{input: %{id: note.id}})
-        assert Enum.map(content, & &1["props"]["label"]) == app_labels
+        assert Enum.map(content, & &1["props"]["label"]) == ["Vex", spy_label]
       end
     end
 

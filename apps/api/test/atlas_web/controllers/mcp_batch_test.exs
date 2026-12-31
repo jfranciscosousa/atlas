@@ -11,7 +11,9 @@ defmodule AtlasWeb.McpBatchTest do
   import AtlasWeb.McpHelpers
 
   alias Atlas.Fixtures
-  alias Atlas.RichText.Collab
+  alias AtlasWeb.RpcHelpers
+
+  require Phoenix.ChannelTest
 
   @not_found "is not a record that exists and that you may read"
 
@@ -57,14 +59,24 @@ defmodule AtlasWeb.McpBatchTest do
 
   defp edit_many(token, edits), do: call(token, "edit_blocks_many", %{input: %{edits: edits}})
 
-  defp section_json(resource, id, section, actor) do
-    resource |> Ash.get!(id, actor: actor) |> Map.fetch!(Atlas.RichText.json_attribute(section))
+  defp read_blocks(token, kind, id, section),
+    do: ok!(token, "read_blocks", %{input: %{kind: kind, id: id, section: section}})
+
+  defp editor_socket do
+    signed_in = RpcHelpers.confirm_email(build_conn())
+    {conn, _csrf} = RpcHelpers.csrf(signed_in)
+
+    assert {:ok, socket} =
+             Phoenix.ChannelTest.connect(AtlasWeb.RichTextSocket, %{},
+               connect_info: %{session: get_session(conn)}
+             )
+
+    socket
   end
 
-  defp revision(resource, id, section, actor) do
-    resource
-    |> Ash.get!(id, actor: actor)
-    |> Map.fetch!(Atlas.RichText.revision_attribute(section))
+  defp open_editor(socket, topic) do
+    assert {:ok, %{canWrite: true}, _channel} =
+             Phoenix.ChannelTest.subscribe_and_join(socket, AtlasWeb.RichTextChannel, topic)
   end
 
   describe "get_many" do
@@ -190,9 +202,10 @@ defmodule AtlasWeb.McpBatchTest do
       spy = mention.("npc", hidden.id)
 
       block = %{
+        id: "parent",
         type: "paragraph",
         content: [inn, inn, spy, mention.("note", private)],
-        children: [paragraph([inn])]
+        children: [%{id: "child", type: "paragraph", content: [inn]}]
       }
 
       edit = edit_item("npc", source.id, "description", "")
@@ -234,17 +247,13 @@ defmodule AtlasWeb.McpBatchTest do
                "target_audience" => "everyone",
                "kind" => "location",
                "id" => id,
-               "block_ids" => [parent, child]
+               "block_ids" => ["parent", "child"]
              } = edge
 
       assert id == tavern.id
-      [stored] = section_json(Atlas.Content.Entry, source.id, :description, ctx.player)
-      assert parent == stored["id"]
-      assert child == hd(stored["children"])["id"]
+      read = Map.merge(ref, %{section: "description", ids: ["child"]})
 
-      read = Map.merge(ref, %{section: "description", ids: [child]})
-
-      assert %{"blocks" => [%{"id" => ^child}]} =
+      assert %{"blocks" => [%{"id" => "child"}]} =
                ok!(ctx.player_token, "read_blocks", %{input: read})
     end
 
@@ -375,24 +384,25 @@ defmodule AtlasWeb.McpBatchTest do
       assert %{"kind" => "note", "id" => ^note_id} = three
       assert %{"kind" => "session", "section" => "prep"} = four
 
-      assert [%{"content" => [%{"text" => "Who Vex is"}]}] =
-               section_json(Atlas.Content.Entry, npc.id, :description, ctx.gm)
+      assert %{"blocks" => [%{"content" => [%{"text" => "Who Vex is"}]}]} =
+               read_blocks(ctx.token, "npc", npc.id, "description")
 
-      assert [%{"content" => [%{"text" => "What Vex hides"}]}] =
-               section_json(Atlas.Content.Entry, npc.id, :secret_notes, ctx.gm)
+      assert %{"blocks" => [%{"content" => [%{"text" => "What Vex hides"}]}]} =
+               read_blocks(ctx.token, "npc", npc.id, "secret_notes")
 
-      assert [%{"content" => [%{"text" => "The plan"}]}] =
-               section_json(Atlas.Content.Note, note_id, :body, ctx.gm)
+      assert %{"blocks" => [%{"content" => [%{"text" => "The plan"}]}]} =
+               read_blocks(ctx.token, "note", note_id, "body")
 
-      assert 1 == revision(Atlas.Campaigns.Session, ctx.session.id, :prep, ctx.gm)
+      assert %{"revision" => 1} = read_blocks(ctx.token, "session", ctx.session.id, "prep")
     end
 
     test "open editors receive the updates after the edits are stored", ctx do
       npc = entry(ctx, "npc", "Vex")
-      {:ok, one} = Collab.parse("npc:#{npc.id}:description")
-      {:ok, two} = Collab.parse("session:#{ctx.session.id}:prep")
-      Phoenix.PubSub.subscribe(Atlas.PubSub, Collab.topic(one))
-      Phoenix.PubSub.subscribe(Atlas.PubSub, Collab.topic(two))
+      socket = editor_socket()
+      description = "doc:npc:#{npc.id}:description"
+      prep = "doc:session:#{ctx.session.id}:prep"
+      open_editor(socket, description)
+      open_editor(socket, prep)
 
       assert {false, _} =
                edit_many(ctx.token, [
@@ -400,11 +410,20 @@ defmodule AtlasWeb.McpBatchTest do
                  edit_item("session", ctx.session.id, "prep", "B")
                ])
 
-      assert_receive {:collab_update, first} when is_binary(first)
-      assert_receive {:collab_update, second} when is_binary(second)
+      assert_receive %Phoenix.Socket.Message{
+        topic: ^description,
+        event: "yjs",
+        payload: {:binary, <<0, _::binary>>}
+      }
+
+      assert_receive %Phoenix.Socket.Message{
+        topic: ^prep,
+        event: "yjs",
+        payload: {:binary, <<0, _::binary>>}
+      }
     end
 
-    test "an edit that cannot be planned changes nothing and names its index", ctx do
+    test "an invalid edit changes nothing and names its position in the batch", ctx do
       npc = entry(ctx, "npc", "Vex")
 
       edits = [
@@ -421,20 +440,20 @@ defmodule AtlasWeb.McpBatchTest do
       assert message =~ "edits[1]"
       assert message =~ "Nothing was changed"
 
-      assert [] = section_json(Atlas.Content.Entry, npc.id, :description, ctx.gm)
-      assert 0 == revision(Atlas.Content.Entry, npc.id, :description, ctx.gm)
+      assert %{"blocks" => [], "revision" => 0} =
+               read_blocks(ctx.token, "npc", npc.id, "description")
     end
 
-    test "an edit that fails when it is stored undoes the edits stored before it", ctx do
+    test "a stale revision rolls back earlier edits without notifying an editor", ctx do
       npc = entry(ctx, "npc", "Vex")
       note_id = note(ctx, "Plan")
-      {:ok, target} = Collab.parse("npc:#{npc.id}:description")
-      Phoenix.PubSub.subscribe(Atlas.PubSub, Collab.topic(target))
+      body = "doc:note:#{note_id}:body"
+      open_editor(editor_socket(), body)
 
-      # The npc edit sorts before the note edit, so it is stored first.
+      # The note sorts before the NPC, so Atlas must undo a save when the NPC edit fails.
       edits = [
-        edit_item("npc", npc.id, "description", "Fine"),
-        edit_item("note", note_id, "body", "Stale", %{expected_revision: 7})
+        edit_item("note", note_id, "body", "Fine"),
+        edit_item("npc", npc.id, "description", "Stale", %{expected_revision: 7})
       ]
 
       assert {true, message} = edit_many(ctx.token, edits)
@@ -442,14 +461,20 @@ defmodule AtlasWeb.McpBatchTest do
       assert message =~ "changed since you read it"
       assert message =~ "Nothing was changed"
 
-      assert [] = section_json(Atlas.Content.Entry, npc.id, :description, ctx.gm)
-      assert 0 == revision(Atlas.Content.Entry, npc.id, :description, ctx.gm)
-      assert [] = section_json(Atlas.Content.Note, note_id, :body, ctx.gm)
+      assert %{"blocks" => [], "revision" => 0} =
+               read_blocks(ctx.token, "note", note_id, "body")
 
-      # The editors hear nothing of an edit that was undone, and the section still takes edits.
-      refute_received {:collab_update, _}
-      assert {false, _} = edit_many(ctx.token, [edit_item("npc", npc.id, "description", "Again")])
-      assert 1 == revision(Atlas.Content.Entry, npc.id, :description, ctx.gm)
+      assert %{"blocks" => [], "revision" => 0} =
+               read_blocks(ctx.token, "npc", npc.id, "description")
+
+      refute_receive %Phoenix.Socket.Message{
+        topic: ^body,
+        event: "yjs",
+        payload: {:binary, <<0, _::binary>>}
+      }
+
+      assert {false, _} = edit_many(ctx.token, [edit_item("note", note_id, "body", "Again")])
+      assert %{"revision" => 1} = read_blocks(ctx.token, "note", note_id, "body")
     end
 
     test "a section the writer may not write undoes all edits", ctx do
@@ -464,8 +489,8 @@ defmodule AtlasWeb.McpBatchTest do
       assert {true, message} = edit_many(ctx.player_token, edits)
       assert message =~ "edits[1]"
       assert message =~ "may write"
-      assert [] = section_json(Atlas.Content.Note, public, :body, ctx.gm)
-      assert [] = section_json(Atlas.Content.Entry, npc.id, :description, ctx.gm)
+      assert %{"blocks" => []} = read_blocks(ctx.token, "note", public, "body")
+      assert %{"blocks" => []} = read_blocks(ctx.token, "npc", npc.id, "description")
     end
 
     test "a player cannot reach a hidden entry", ctx do
@@ -476,10 +501,10 @@ defmodule AtlasWeb.McpBatchTest do
 
       assert message =~ "may write"
       refute message =~ "Hidden"
-      assert [] = section_json(Atlas.Content.Entry, hidden.id, :description, ctx.gm)
+      assert %{"blocks" => []} = read_blocks(ctx.token, "npc", hidden.id, "description")
     end
 
-    test "the guards of edit_blocks apply to each edit", ctx do
+    test "a batch cannot delete many blocks without confirmation", ctx do
       npc = entry(ctx, "npc", "Vex")
       assert {false, _} = edit_many(ctx.token, [edit_item("npc", npc.id, "description", "Keep")])
 
@@ -491,10 +516,8 @@ defmodule AtlasWeb.McpBatchTest do
                  %{kind: "npc", id: npc.id, section: "secret_notes", operations: many}
                ])
 
-      ids =
-        section_json(Atlas.Content.Entry, npc.id, :secret_notes, ctx.gm) |> Enum.map(& &1["id"])
-
-      deletes = Enum.map(ids, &%{op: "delete", id: &1})
+      %{"blocks" => blocks} = read_blocks(ctx.token, "npc", npc.id, "secret_notes")
+      deletes = Enum.map(blocks, &%{op: "delete", id: &1["id"]})
 
       assert {true, message} =
                edit_many(ctx.token, [
@@ -504,13 +527,14 @@ defmodule AtlasWeb.McpBatchTest do
 
       assert message =~ "edits[1]"
       assert message =~ "delete_many"
-      assert 12 == length(section_json(Atlas.Content.Entry, npc.id, :secret_notes, ctx.gm))
+      assert %{"blocks" => ^blocks} = read_blocks(ctx.token, "npc", npc.id, "secret_notes")
+      assert length(blocks) == 12
     end
 
     test "warnings come back for each edit", ctx do
       npc = entry(ctx, "npc", "Vex")
       assert {false, _} = edit_many(ctx.token, [edit_item("npc", npc.id, "description", "Old")])
-      [%{"id" => block}] = section_json(Atlas.Content.Entry, npc.id, :description, ctx.gm)
+      %{"blocks" => [%{"id" => block}]} = read_blocks(ctx.token, "npc", npc.id, "description")
 
       update = %{op: "update", id: block, content: "New"}
 
@@ -533,22 +557,26 @@ defmodule AtlasWeb.McpBatchTest do
                ])
 
       assert message =~ "twice"
-      assert [] = section_json(Atlas.Content.Entry, npc.id, :description, ctx.gm)
+      assert %{"blocks" => []} = read_blocks(ctx.token, "npc", npc.id, "description")
     end
 
-    test "refuses more than 50 edits and more than 500 operations", ctx do
-      npc = entry(ctx, "npc", "Vex")
-      one = edit_item("npc", npc.id, "description", "x")
-      assert {true, _} = edit_many(ctx.token, List.duplicate(one, 51))
+    test "accepts only 1 to 50 edits per batch", ctx do
+      edits =
+        ctx
+        |> batch_entries(51)
+        |> Enum.map(&edit_item("npc", &1.id, "description", "x"))
+
+      assert {true, _} = edit_many(ctx.token, edits)
       assert {true, _} = edit_many(ctx.token, [])
+    end
 
-      operations = List.duplicate(insert_op("x"), 100)
-      big = %{kind: "npc", id: npc.id, section: "description", operations: operations}
-      other = %{big | section: "secret_notes"}
-      session = %{big | kind: "session", id: ctx.session.id, section: "prep"}
-
-      edits = [big, other, session, %{session | section: "log"}, %{big | kind: "location"}]
-      edits = edits ++ [%{big | kind: "faction"}]
+    test "refuses 501 operations across otherwise valid edits", ctx do
+      edits =
+        for n <- 1..6 do
+          npc = entry(ctx, "npc", "Entry #{n}")
+          operations = List.duplicate(insert_op("x"), if(n == 6, do: 1, else: 100))
+          edit_item("npc", npc.id, "description", "x", %{operations: operations})
+        end
 
       assert {true, message} = edit_many(ctx.token, edits)
       assert message =~ "operations in total"
@@ -601,8 +629,7 @@ defmodule AtlasWeb.McpBatchTest do
 
       for {tool, extra} <- [
             {"set_entries_hidden", %{hidden: false}},
-            {"archive_entries", %{}},
-            {"restore_entries", %{}}
+            {"archive_entries", %{}}
           ] do
         assert {true, message} = bulk(ctx.token, tool, ids(entries) ++ [missing], extra), tool
         assert message =~ "ids[2]"
@@ -610,6 +637,12 @@ defmodule AtlasWeb.McpBatchTest do
       end
 
       assert Enum.all?(entries, &(hidden?(ctx, &1) and not archived?(ctx, &1)))
+
+      assert {false, _} = bulk(ctx.token, "archive_entries", ids(entries))
+      assert {true, message} = bulk(ctx.token, "restore_entries", ids(entries) ++ [missing])
+      assert message =~ "ids[2]"
+      assert message =~ "Nothing was changed"
+      assert Enum.all?(entries, &archived?(ctx, &1))
     end
 
     test "an entry of a campaign the writer does not run undoes all changes", ctx do
@@ -648,11 +681,11 @@ defmodule AtlasWeb.McpBatchTest do
     test "refuses an empty list and more than 50 ids", ctx do
       assert {true, _} = bulk(ctx.token, "archive_entries", [])
 
-      assert {true, _} =
-               bulk(ctx.token, "archive_entries", for(_ <- 1..51, do: Ash.UUID.generate()))
+      entries = batch_entries(ctx, 51)
+      assert {true, _} = bulk(ctx.token, "archive_entries", ids(entries))
     end
 
-    test "the same id twice changes the entry once", ctx do
+    test "a repeated ID returns one entry", ctx do
       entry = entry(ctx, "npc", "A")
 
       assert {false, text} =
@@ -674,12 +707,12 @@ defmodule AtlasWeb.McpBatchTest do
              )
 
     assert length(entries) == count
-    assert {false, _} = bulk(ctx.token, "set_entries_hidden", ids(entries), %{hidden: false})
     entries
   end
 
   test "batch tools accept 50 entries", ctx do
     entries = batch_entries(ctx, 50)
+    assert {false, _} = bulk(ctx.token, "set_entries_hidden", ids(entries), %{hidden: false})
     edits = Enum.map(entries, &edit_item("npc", &1.id, "description", "Visible"))
     assert {false, _} = edit_many(ctx.token, edits)
 
@@ -699,6 +732,8 @@ defmodule AtlasWeb.McpBatchTest do
   end
 
   describe "queries" do
+    # Tool responses do not report the database work behind a batch. Keep these query budgets
+    # separate from the tests of tool results.
     @repo_query [:atlas, :repo, :query]
 
     # Counts the queries that the test process runs while `fun` runs.
@@ -740,6 +775,7 @@ defmodule AtlasWeb.McpBatchTest do
       mention = %{type: "mention", props: %{kind: "npc", id: entry(ctx, "npc", "Named", true).id}}
 
       entries = batch_entries(ctx, 15)
+      assert {false, _} = bulk(ctx.token, "set_entries_hidden", ids(entries), %{hidden: false})
 
       edits =
         Enum.map(entries, fn entry ->
@@ -836,6 +872,6 @@ defmodule AtlasWeb.McpBatchTest do
     assert {true, message} = edit_many(ctx.token, edits)
     assert message =~ "edits[1]"
     assert message =~ "mention"
-    assert [] = section_json(Atlas.Content.Note, note_id, :body, ctx.gm)
+    assert %{"blocks" => []} = read_blocks(ctx.token, "note", note_id, "body")
   end
 end
