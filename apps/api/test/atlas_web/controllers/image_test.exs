@@ -117,14 +117,21 @@ defmodule AtlasWeb.ImageTest do
   end
 
   test "signed image URLs reject tampered and expired tokens" do
-    key = "images/missing.webp"
+    key = "images/#{Ecto.UUID.generate()}.webp"
+    :ok = Atlas.Storage.put(key, "stored image", "image/webp")
+    on_exit(fn -> Atlas.Storage.delete(key) end)
 
-    expired =
+    # Expiry: no interface can age a signed URL, so sign one with a chosen age.
+    sign = fn age ->
       Phoenix.Token.sign(AtlasWeb.Endpoint, "storage-url", key,
-        signed_at: System.system_time(:second) - 3600
+        signed_at: System.system_time(:second) - age
       )
+    end
 
-    for token <- ["garbage", expired] do
+    fresh = sign.(0)
+    assert build_conn() |> get("/api/images/#{fresh}") |> response(200) == "stored image"
+
+    for token <- ["garbage", fresh <> "x", sign.(3600)] do
       assert build_conn() |> get("/api/images/#{token}") |> response(404)
     end
   end

@@ -3,10 +3,10 @@ defmodule AtlasWeb.HealthControllerTest do
 
   alias AtlasWeb.HealthController
 
-  defmodule ReadOnlyRepo do
-    def query(sql, params, opts) do
-      send(self(), {:health_query, sql, params, opts})
-      Process.get(:health_query_result)
+  defmodule RecordingRepo do
+    def query(_sql, _params, opts) do
+      send(self(), {:health_query, opts})
+      {:ok, %Postgrex.Result{rows: [[1]]}}
     end
   end
 
@@ -55,32 +55,64 @@ defmodule AtlasWeb.HealthControllerTest do
     assert get_resp_header(conn, "cache-control") == ["no-store"]
   end
 
-  test "API-only mode ignores schema and static assets", %{root: root} do
-    Process.put(:health_query_result, {:ok, %{rows: [[1]]}})
-    File.rm!(Path.join(root, "index.html"))
-    assert HealthController.ready?(false, ReadOnlyRepo, root)
-    assert_received {:health_query, "SELECT 1", [], opts}
-    assert opts[:timeout] == 2_000
-    assert opts[:log] == false
-    refute_received {:health_query, _, _, _}
+  test "API-only mode is healthy without applied migrations or frontend assets", %{conn: conn} do
+    # No interface can produce an unmigrated database, so remove the rows in the sandbox.
+    Atlas.Repo.query!("DELETE FROM schema_migrations")
+
+    assert conn |> get(~p"/health") |> response(204)
+  end
+
+  test "health checks do not log their database queries", %{conn: conn} do
+    level = Logger.level()
+    Logger.configure(level: :debug)
+    on_exit(fn -> Logger.configure(level: level) end)
+
+    log =
+      ExUnit.CaptureLog.capture_log(fn ->
+        get(conn, ~p"/health")
+        Application.put_env(:atlas, :serve_frontend, true)
+        get(conn, ~p"/health")
+      end)
+
+    assert log =~ "GET /health"
+    refute log =~ "SELECT"
+  end
+
+  test "database checks give up after two seconds", %{root: root} do
+    # Expiry: no interface shows the query time limit, so record it at the database boundary.
+    for frontend? <- [false, true] do
+      HealthController.ready?(frontend?, RecordingRepo, root)
+      assert_received {:health_query, opts}
+      assert opts[:timeout] == 2_000
+    end
   end
 
   test "native mode requires both applied schema and own packaged assets", %{root: root} do
-    {:ok, versions} = Atlas.SchemaReadiness.packaged_versions()
-    rows = Enum.map(versions, &[&1])
-    Process.put(:health_query_result, {:ok, %{rows: rows ++ [[9_223_372_036_854_775_807]]}})
-    assert HealthController.ready?(true, ReadOnlyRepo, root)
-    assert_received {:health_query, "SELECT version FROM schema_migrations", [], _}
+    assert HealthController.ready?(true, Atlas.Repo, root)
 
-    Process.put(:health_query_result, {:ok, %{rows: []}})
-    refute HealthController.ready?(true, ReadOnlyRepo, root)
+    # No interface can change the applied migrations, so write them in the sandbox.
+    # An extra, newer migration must not make an older release unready.
+    Atlas.Repo.query!("INSERT INTO schema_migrations (version) VALUES (9223372036854775807)")
+    assert HealthController.ready?(true, Atlas.Repo, root)
 
-    Process.put(:health_query_result, {:ok, %{rows: rows}})
     File.rm!(Path.join(root, "assets/app-123.js"))
-    refute HealthController.ready?(true, ReadOnlyRepo, root)
+    refute HealthController.ready?(true, Atlas.Repo, root)
+    File.write!(Path.join(root, "assets/app-123.js"), "export {};")
 
-    Process.put(:health_query_result, {:error, "private connection details"})
-    refute HealthController.ready?(true, ReadOnlyRepo, root)
+    Atlas.Repo.query!("""
+    DELETE FROM schema_migrations WHERE version =
+      (SELECT max(version) FROM schema_migrations WHERE version < 9223372036854775807)
+    """)
+
+    refute HealthController.ready?(true, Atlas.Repo, root)
+  end
+
+  test "native mode is not ready when the database cannot be used", %{root: root} do
+    previous = Atlas.Repo.put_dynamic_repo(:unavailable_native_ready_repo)
+    ready? = HealthController.ready?(true, Atlas.Repo, root)
+    Atlas.Repo.put_dynamic_repo(previous)
+
+    refute ready?
   end
 
   test "native HTTP response is generic when schema cannot be read", %{conn: conn} do
@@ -111,7 +143,9 @@ defmodule AtlasWeb.HealthControllerTest do
   end
 
   test "missing, empty, placeholder and oversized index fail", %{root: root} do
-    for html <- ["", "<html>placeholder</html>", String.duplicate("x", 256 * 1024 + 1)] do
+    oversized = index() <> String.duplicate(" ", 256 * 1024)
+
+    for html <- ["", "<html>placeholder</html>", oversized] do
       File.write!(Path.join(root, "index.html"), html)
       refute HealthController.frontend_ready?(root)
     end
@@ -163,6 +197,13 @@ defmodule AtlasWeb.HealthControllerTest do
   end
 
   test "traversal, encoded paths and non-asset local paths fail closed", %{root: root} do
+    # Each rejected path leads to a real file, so only the path rules can reject it.
+    for file <- ["app.js", "assets/%2e%2e/app.js", "assets/a%2fb.js", "assets/a\\b.js"] do
+      write!(root, file)
+    end
+
+    File.mkdir_p!(Path.join(root, "assets/nested"))
+
     for path <- [
           "/assets/../app.js",
           "/assets/%2e%2e/app.js",
@@ -196,6 +237,9 @@ defmodule AtlasWeb.HealthControllerTest do
     File.rename!(Path.join(root, "assets"), Path.join(root, "real-assets"))
     File.ln_s!("real-assets", Path.join(root, "assets"))
     refute HealthController.frontend_ready?(root)
+    File.rm!(Path.join(root, "assets"))
+    File.rename!(Path.join(root, "real-assets"), Path.join(root, "assets"))
+    assert HealthController.frontend_ready?(root)
 
     link = root <> "-symlink"
     File.ln_s!(root, link)
@@ -203,7 +247,7 @@ defmodule AtlasWeb.HealthControllerTest do
     refute HealthController.frontend_ready?(link)
   end
 
-  test "oversized assets are rejected using metadata, without reading bundles", %{root: root} do
+  test "an oversized asset makes the frontend not ready", %{root: root} do
     asset = Path.join(root, "assets/app-123.js")
 
     File.open!(asset, [:write, :binary], fn file ->
@@ -215,10 +259,14 @@ defmodule AtlasWeb.HealthControllerTest do
   end
 
   test "overlong asset paths and excessive nesting fail closed", %{root: root} do
+    segment = String.duplicate("a", 200)
+
     for path <- [
-          "/assets/" <> String.duplicate("a", 513) <> ".js",
+          "/assets/#{segment}/#{segment}/#{segment}.js",
           "/assets/a/b/c/d/e/f/g/h/app.js"
         ] do
+      write!(root, String.trim_leading(path, "/"))
+
       File.write!(
         Path.join(root, "index.html"),
         String.replace(index(), "/assets/app-123.js", path)
@@ -228,20 +276,32 @@ defmodule AtlasWeb.HealthControllerTest do
     end
   end
 
-  test "static inspection limits reference count and rejects directory assets", %{root: root} do
-    tags = Enum.map_join(1..257, fn n -> ~s(<link href="/assets/#{n}.css">) end)
+  test "an index with more than 256 asset references is not ready", %{root: root} do
+    for n <- 1..255, do: write!(root, "assets/#{n}.css")
 
-    File.write!(
-      Path.join(root, "index.html"),
-      String.replace(index(), "</head>", tags <> "</head>")
-    )
+    # The index already references one script and one stylesheet.
+    for {extra, ready?} <- [{254, true}, {255, false}] do
+      tags = Enum.map_join(1..extra, &~s(<link href="/assets/#{&1}.css">))
 
-    refute HealthController.frontend_ready?(root)
+      File.write!(
+        Path.join(root, "index.html"),
+        String.replace(index(), "</head>", tags <> "</head>")
+      )
 
-    File.write!(Path.join(root, "index.html"), index())
+      assert HealthController.frontend_ready?(root) == ready?
+    end
+  end
+
+  test "a directory in place of an asset is not ready", %{root: root} do
     File.rm!(Path.join(root, "assets/app-123.js"))
     File.mkdir!(Path.join(root, "assets/app-123.js"))
     refute HealthController.frontend_ready?(root)
+  end
+
+  defp write!(root, file) do
+    path = Path.join(root, file)
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, "x")
   end
 
   defp index(script \\ ~s(<script type="module" src="/assets/app-123.js"></script>)) do
