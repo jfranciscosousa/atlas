@@ -14,7 +14,11 @@ defmodule Atlas.KindsTest do
 
   test "a name from a client never becomes a new atom" do
     assert Kinds.fetch("note") == {:ok, :note}
-    assert Kinds.fetch("no_such_kind_#{System.unique_integer([:positive])}") == :error
+
+    unknown = "no_such_kind_#{System.unique_integer([:positive])}"
+    assert Kinds.fetch(unknown) == :error
+    assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
+
     assert Kinds.fetch(nil) == :error
     assert Kinds.fetch(:no_such_kind) == :error
   end

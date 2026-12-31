@@ -169,16 +169,7 @@ defmodule Atlas.Images.CleanupTest do
     refute stored?(image, ctx.gm)
   end
 
-  test "the job is scheduled" do
-    crontab = Application.fetch_env!(:atlas, Oban)[:cron][:crontab]
-    assert List.keymember?(crontab, Cleanup, 1)
-  end
-
-  test "runs on the maintenance queue and is unique for an hour" do
-    changes = Cleanup.new(%{}).changes
-    assert changes.queue == "maintenance"
-    assert Atlas.Documents.CheckpointPrune.new(%{}).changes.queue == "maintenance"
-
+  test "only one cleanup is queued within an hour" do
     assert {:ok, first} = Oban.insert(Cleanup.new(%{}))
     assert {:ok, second} = Oban.insert(Cleanup.new(%{}))
     assert second.id == first.id

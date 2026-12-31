@@ -206,7 +206,7 @@ defmodule AtlasWeb.PasswordControllerTest do
     actor = Atlas.Fixtures.user_by_email("new@password-controller.example.com")
     other_user = Atlas.Fixtures.user_by_email("other@password-controller.example.com")
 
-    assert {:error, _error} =
+    assert {:error, %Ash.Error.Forbidden{}} =
              Ash.update(
                other_user,
                %{
