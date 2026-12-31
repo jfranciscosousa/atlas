@@ -10,10 +10,14 @@ defmodule Atlas.FakeReqLLM do
     if prompt =~ "NO KEY",
       do: raise(ReqLLM.Error.Invalid.Parameter.exception(parameter: "no key"))
 
-    conflicts = if prompt =~ "CONFLICT", do: ["Ann and the GM disagree."], else: []
-
-    {:ok,
-     %{object: %{"result" => %{"draft" => "# Draft\n\nThe party won.", "conflicts" => conflicts}}}}
+    if prompt =~ "NO NETWORK" do
+      # Like ReqLLM when the provider refuses the connection: it returns the error.
+      {:error, ReqLLM.Error.API.Request.exception(reason: "connection refused")}
+    else
+      conflicts = if prompt =~ "CONFLICT", do: ["Ann and the GM disagree."], else: []
+      result = %{"draft" => "# Draft\n\nThe party won.", "conflicts" => conflicts}
+      {:ok, %{object: %{"result" => result}}}
+    end
   end
 
   defp message_text(%{content: parts}), do: Enum.map_join(parts, &(Map.get(&1, :text) || ""))
