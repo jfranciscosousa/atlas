@@ -6,7 +6,8 @@ export default {
   testRunner: "vitest",
   // pnpm does not hoist the runner next to @stryker-mutator/core, so Stryker's plugin scan misses it.
   plugins: ["@stryker-mutator/vitest-runner"],
-  vitest: { configFile: "vitest.config.ts" },
+  // A thread cannot change TZ, which the time zone test does.
+  vitest: { configFile: "vitest.config.ts", pool: "forks" },
   mutate: ["src/lib/*.ts", "!src/lib/*.test.ts"],
   coverageAnalysis: "perTest",
   // Run every covering test for each mutant, so `killedBy` lists all tests that kill it.

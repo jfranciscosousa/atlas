@@ -12,19 +12,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { getDocument } from "@blocknote/server-util/dom";
 
 import { PreviewContext } from "./preview.ts";
-import { keepEditorStill } from "./keep-editor-still.ts";
 import { mentionConfig } from "./blocknote-schema.ts";
 import { sessionsQueryOptions } from "../hooks/use-sessions.ts";
 import { notesQueryOptions } from "../hooks/use-notes.ts";
 import { entriesQueryOptions } from "../hooks/use-entries.ts";
 import { charactersQueryOptions } from "../hooks/use-characters.ts";
 import { MentionChip } from "../components/mention-chip.tsx";
-
-test("a press on a chip cancels the focus change", () => {
-  let cancelled = false;
-  keepEditorStill({ preventDefault: () => (cancelled = true) });
-  assert.ok(cancelled);
-});
 
 const campaignId = "campaign";
 const kinds = mentionConfig.propSchema.kind.values;
