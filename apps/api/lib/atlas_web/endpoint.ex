@@ -37,8 +37,13 @@ defmodule AtlasWeb.Endpoint do
   plug AtlasWeb.Plugs.ImageUploadAuth
 
   plug Plug.Parsers,
-    # Multipart carries image uploads: 25 MB plus form overhead.
-    parsers: [:urlencoded, {:multipart, length: 27_000_000}, :json],
+    # Multipart carries image uploads: 25 MB plus form overhead. One MCP call can carry many
+    # sections of up to 1 MB each, so JSON needs more than the default of 1 MB.
+    parsers: [
+      :urlencoded,
+      {:multipart, file_length: 27_000_000},
+      {:json, length: 8_000_000}
+    ],
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
 
