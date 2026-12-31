@@ -10,7 +10,7 @@ defmodule AtlasWeb.McpCheckpointsTest do
   import AtlasWeb.McpHelpers
   import Atlas.Fixtures, only: [join_player: 2, paragraph: 1, save_section!: 5]
 
-  alias Atlas.RichText.{Checkpoints, Collab, PlainText}
+  alias Atlas.RichText.{Checkpoints, Collab}
 
   setup do
     gm = Atlas.Fixtures.user()
@@ -27,21 +27,22 @@ defmodule AtlasWeb.McpCheckpointsTest do
      player_token: token_for(player)}
   end
 
-  defp target(kind, id, section),
-    do: elem(Collab.parse("#{kind}:#{id}:#{section}"), 1)
+  # The history tools cannot create a checkpoint on demand.
+  defp checkpoint(kind, id, section) do
+    {:ok, target} = Collab.parse("#{kind}:#{id}:#{section}")
+    {:ok, checkpoint} = Checkpoints.create(target)
+    checkpoint
+  end
 
   defp input(kind, id, section, extra),
     do: %{input: Map.merge(%{kind: kind, id: id, section: section}, extra)}
 
-  defp text(record, section) do
-    record
-    |> Map.fetch!(Atlas.RichText.json_attribute(section))
-    |> PlainText.render()
-  end
+  defp prep(ctx),
+    do: ok!(ctx.token, "read_blocks", input("session", ctx.session.id, "prep", %{}))
 
   test "a player never sees or restores the history of a section they cannot edit", ctx do
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("Secret")], ctx.gm)
-    {:ok, checkpoint} = Checkpoints.create(target("session", ctx.session.id, :prep))
+    checkpoint = checkpoint("session", ctx.session.id, :prep)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("Now")], ctx.gm)
 
     for {tool, extra} <- [
@@ -55,13 +56,12 @@ defmodule AtlasWeb.McpCheckpointsTest do
       assert message =~ "may change"
     end
 
-    saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm)
-    assert text(saved, :prep) == "Now"
+    assert %{"blocks" => [%{"content" => [%{"text" => "Now"}]}]} = prep(ctx)
   end
 
   test "a restore with an old revision changes nothing", ctx do
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("First")], ctx.gm)
-    {:ok, checkpoint} = Checkpoints.create(target("session", ctx.session.id, :prep))
+    checkpoint = checkpoint("session", ctx.session.id, :prep)
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("Second")], ctx.gm)
 
     assert {true, message} =
@@ -75,13 +75,12 @@ defmodule AtlasWeb.McpCheckpointsTest do
              )
 
     assert message =~ "changed since you read it"
-    saved = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm)
-    assert text(saved, :prep) == "Second"
+    assert %{"blocks" => [%{"content" => [%{"text" => "Second"}]}]} = prep(ctx)
   end
 
   test "a checkpoint belongs to one section only", ctx do
     save_section!(Atlas.Campaigns.Session, ctx.session.id, :prep, [paragraph("First")], ctx.gm)
-    {:ok, checkpoint} = Checkpoints.create(target("session", ctx.session.id, :prep))
+    checkpoint = checkpoint("session", ctx.session.id, :prep)
 
     assert {true, message} =
              call(

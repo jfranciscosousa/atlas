@@ -38,10 +38,9 @@ defmodule AtlasWeb.McpImageUploadTest do
     assert Map.has_key?(tools, "get_image_upload")
   end
 
-  test "a local multipart upload returns the usual block for GM-only prep", ctx do
+  test "a local multipart upload returns an image block that the GM can add to prep", ctx do
     inputs = inputs(ctx)
     upload = start(ctx, inputs)
-    assert upload == start(ctx, inputs)
     refute Map.has_key?(upload, "browser_url")
     assert %{"status" => "pending"} = status(ctx.token, upload)
 
@@ -57,8 +56,6 @@ defmodule AtlasWeb.McpImageUploadTest do
            } = status(ctx.token, upload)
 
     assert ref == "atlas-image:#{image_id}"
-    assert response(transfer(upload, image), 204) == ""
-    assert %{"id" => ^image_id} = status(ctx.token, upload)
 
     args = Map.take(inputs, [:kind, :id, :section])
     operation = %{op: "insert", blocks: [block]}
@@ -73,6 +70,29 @@ defmodule AtlasWeb.McpImageUploadTest do
 
     assert <<"RIFF", _::binary-size(4), "WEBP", _::binary>> =
              build_conn() |> get(url) |> response(200)
+  end
+
+  test "repeating the request or transfer does not create another image", ctx do
+    inputs = inputs(ctx)
+    upload = start(ctx, inputs)
+    assert upload == start(ctx, inputs)
+
+    image = png()
+    assert response(transfer(upload, image), 204) == ""
+    assert %{"id" => image_id} = status(ctx.token, upload)
+    assert response(transfer(upload, image), 204) == ""
+    assert %{"id" => ^image_id} = status(ctx.token, upload)
+  end
+
+  test "a player cannot upload to prep or see a GM's uploaded image there", ctx do
+    inputs = inputs(ctx)
+    upload = start(ctx, inputs)
+    assert response(transfer(upload, png()), 204) == ""
+    assert %{"id" => image_id, "block" => block} = status(ctx.token, upload)
+
+    args = Map.take(inputs, [:kind, :id, :section])
+    edit = Map.put(args, :operations, [%{op: "insert", blocks: [block]}])
+    assert %{"saved" => true} = ok!(ctx.token, "edit_blocks", %{input: edit})
 
     {player, _} = Fixtures.join_player(ctx.campaign, ctx.gm)
     player_token = token_for(player)
@@ -82,7 +102,16 @@ defmodule AtlasWeb.McpImageUploadTest do
     assert message =~ "was not found"
     refute message =~ image_id
     refute message =~ upload["upload"]["bearer_token"]
-    assert {true, _} = call(token_for(ctx.gm), "get_image_upload", status_input(upload))
+  end
+
+  test "another MCP connection for the same GM cannot read the upload status", ctx do
+    upload = start(ctx, inputs(ctx))
+    other = token_for(ctx.gm)
+
+    assert {true, message} = call(other, "get_image_upload", status_input(upload))
+
+    assert {true, ^message} =
+             call(other, "get_image_upload", %{input: %{upload_id: Ecto.UUID.generate()}})
   end
 
   test "a signed-in Atlas session does not replace the scoped upload credential", ctx do
@@ -93,7 +122,7 @@ defmodule AtlasWeb.McpImageUploadTest do
     assert %{"status" => "pending"} = status(ctx.token, upload)
   end
 
-  test "the credential authorizes only its upload and is revoked with the connection", ctx do
+  test "an upload credential cannot be used for a different request", ctx do
     upload = start(ctx, inputs(ctx))
     other = start(ctx, inputs(ctx))
     path = URI.parse(other["upload"]["url"]).path
@@ -106,9 +135,15 @@ defmodule AtlasWeb.McpImageUploadTest do
       |> post(path, "not json")
 
     assert %{"error" => _} = json_response(conn, 401)
+  end
 
-    [grant] = Ash.read!(Atlas.Mcp.Grant, action: :list, actor: ctx.gm)
-    Ash.destroy!(grant, actor: ctx.gm)
+  test "revoking the MCP connection revokes its upload credential", ctx do
+    upload = start(ctx, inputs(ctx))
+
+    assert %{"data" => [%{"id" => id}]} =
+             rpc(ctx.gm_conn, "list_mcp_connections", %{fields: ["id"]})
+
+    assert %{"success" => true} = rpc(ctx.gm_conn, "revoke_mcp_connection", %{identity: id})
     assert %{"error" => _} = transfer(upload, png()) |> json_response(401)
   end
 
@@ -122,7 +157,7 @@ defmodule AtlasWeb.McpImageUploadTest do
     assert %{"status" => "ready"} = status(ctx.token, upload)
   end
 
-  test "a file over the image limit is refused before it is decoded", ctx do
+  test "a file over the advertised image limit is refused as too large", ctx do
     upload = start(ctx, inputs(ctx))
     oversized = :binary.copy(<<0>>, upload["max_bytes"] + 1)
 
@@ -132,10 +167,10 @@ defmodule AtlasWeb.McpImageUploadTest do
 
   test "an expired request cannot accept bytes", ctx do
     upload = start(ctx, inputs(ctx))
-    request = Repo.get!(UploadRequest, upload["upload_id"])
-
-    request
-    |> Ecto.Changeset.change(expires_at: DateTime.add(request.expires_at, -601))
+    # The upload endpoints cannot advance the clock or expire a request on demand.
+    UploadRequest
+    |> Repo.get!(upload["upload_id"])
+    |> Ecto.Changeset.change(expires_at: ~U[2000-01-01 00:00:00Z])
     |> Repo.update!()
 
     assert %{"status" => "expired"} = status(ctx.token, upload)
@@ -146,10 +181,12 @@ defmodule AtlasWeb.McpImageUploadTest do
     upload = start(ctx, inputs(ctx))
     image = png()
 
+    supervisor = start_supervised!(Task.Supervisor)
+
     tasks =
       for _ <- 1..2 do
         task =
-          Task.async(fn ->
+          Task.Supervisor.async_nolink(supervisor, fn ->
             receive do
               :transfer -> transfer(upload, image).status
             end

@@ -4,9 +4,9 @@ defmodule Atlas.Mcp.EditRaceTest do
   writer can change the section's JSON with a plain save (an import or a restore). The stored
   state is then rebuilt, and the plan no longer fits it.
 
-  The tests make the race certain: they plan an edit, change the section, then store the plan.
-  The edit must fail as stale and leave the other writer's text, never crash or merge two
-  unrelated histories.
+  The MCP and channel interfaces cannot pause between planning and storing an edit. These tests
+  use the Collab boundary to force a save at that point. The edit must fail as stale and leave
+  the other writer's text, never crash or merge two unrelated histories.
   """
   use Atlas.DataCase, async: true
 
@@ -56,7 +56,7 @@ defmodule Atlas.Mcp.EditRaceTest do
     |> Map.fetch!(Atlas.RichText.revision_attribute(section))
   end
 
-  test "a plan stored after another writer changed the section is stale", ctx do
+  test "an edit cannot overwrite a section another writer replaced", ctx do
     plan = plan!(ctx, "npc", ctx.npc.id, "description", "Mine")
     other_writer!(Atlas.Content.Entry, ctx.npc.id, :description, "Theirs", ctx)
 
@@ -71,7 +71,7 @@ defmodule Atlas.Mcp.EditRaceTest do
     assert ["Theirs"] == texts(Atlas.Content.Entry, ctx.npc.id, :description, ctx)
   end
 
-  test "a retry after the reset plans from the new text and stores", ctx do
+  test "a retry adds the edit without losing the other writer's text", ctx do
     stale = plan!(ctx, "npc", ctx.npc.id, "description", "Mine")
     other_writer!(Atlas.Content.Entry, ctx.npc.id, :description, "Theirs", ctx)
     assert {:ok, :reset} = Collab.apply_update(stale.target, ctx.gm, stale.update, [])
@@ -86,7 +86,7 @@ defmodule Atlas.Mcp.EditRaceTest do
     assert ["Theirs", "Mine"] == texts(Atlas.Content.Entry, ctx.npc.id, :description, ctx)
   end
 
-  test "a batch with one stale plan stores none of its edits", ctx do
+  test "a batch with one stale edit saves none of its edits", ctx do
     # The npc section sorts before the session section, so it is stored first and then undone.
     session_plan = plan!(ctx, "session", ctx.session.id, "prep", "Session text")
     npc_plan = plan!(ctx, "npc", ctx.npc.id, "description", "Npc text")
@@ -103,7 +103,7 @@ defmodule Atlas.Mcp.EditRaceTest do
     assert ["Theirs"] == texts(Atlas.Campaigns.Session, ctx.session.id, :prep, ctx)
   end
 
-  test "after an undone batch, the same edits stored again succeed", ctx do
+  test "a batch can save again after the stale edit is refreshed", ctx do
     session_plan = plan!(ctx, "session", ctx.session.id, "prep", "Session text")
     npc_plan = plan!(ctx, "npc", ctx.npc.id, "description", "Npc text")
     other_writer!(Atlas.Campaigns.Session, ctx.session.id, :prep, "Theirs", ctx)

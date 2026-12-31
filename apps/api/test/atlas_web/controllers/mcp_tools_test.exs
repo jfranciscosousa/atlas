@@ -4,7 +4,9 @@ defmodule AtlasWeb.McpToolsTest do
   import AtlasWeb.McpHelpers
 
   alias Atlas.Fixtures
-  alias Atlas.RichText.{Collab, PlainText}
+  alias AtlasWeb.RpcHelpers
+
+  require Phoenix.ChannelTest
 
   setup do
     gm = Fixtures.user()
@@ -24,17 +26,14 @@ defmodule AtlasWeb.McpToolsTest do
 
   defp paragraph(text), do: %{type: "paragraph", content: text}
 
-  defp text(resource, id, section, actor) do
-    resource
-    |> Ash.get!(id, actor: actor)
-    |> Map.fetch!(Atlas.RichText.json_attribute(section))
-    |> PlainText.render()
-  end
-
+  # The editor reads the raw section JSON. The MCP view omits default props and adds hashes.
   defp stored(ctx, section \\ :log) do
-    ctx.session.id
-    |> then(&Ash.get!(Atlas.Campaigns.Session, &1, actor: ctx.gm))
-    |> Map.fetch!(Atlas.RichText.json_attribute(section))
+    session = Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm)
+
+    case section do
+      :log -> session.log_json
+      :prep -> session.prep_json
+    end
   end
 
   defp join_player(ctx) do
@@ -53,8 +52,20 @@ defmodule AtlasWeb.McpToolsTest do
   end
 
   test "edit_blocks inserts blocks as a live edit that open editors receive", ctx do
-    {:ok, target} = Collab.parse("session:#{ctx.session.id}:prep")
-    Phoenix.PubSub.subscribe(Atlas.PubSub, Collab.topic(target))
+    signed_in = RpcHelpers.confirm_email(build_conn())
+    {conn, _csrf} = RpcHelpers.csrf(signed_in)
+
+    assert {:ok, socket} =
+             Phoenix.ChannelTest.connect(AtlasWeb.RichTextSocket, %{},
+               connect_info: %{session: get_session(conn)}
+             )
+
+    assert {:ok, %{canWrite: true}, _channel} =
+             Phoenix.ChannelTest.subscribe_and_join(
+               socket,
+               AtlasWeb.RichTextChannel,
+               "doc:session:#{ctx.session.id}:prep"
+             )
 
     blocks = [
       %{type: "heading", props: %{level: 1}, content: "Plan"},
@@ -74,9 +85,24 @@ defmodule AtlasWeb.McpToolsTest do
              Jason.decode!(saved)
 
     assert first != second
-    assert_receive {:collab_update, update} when is_binary(update)
+    assert_receive %Phoenix.Socket.Message{event: "yjs", payload: {:binary, <<0, _::binary>>}}
 
-    assert text(Atlas.Campaigns.Session, ctx.session.id, :prep, ctx.gm) == "# Plan\nThe twist."
+    assert [
+             %{
+               "type" => "heading",
+               "props" => %{"level" => 1},
+               "content" => [%{"text" => "Plan"}]
+             },
+             %{
+               "type" => "paragraph",
+               "content" => [
+                 %{"text" => "The "},
+                 %{"text" => "twist", "styles" => %{"bold" => true}},
+                 %{"text" => "."}
+               ]
+             }
+           ] = stored(ctx, :prep)
+
     assert Ash.get!(Atlas.Campaigns.Session, ctx.session.id, actor: ctx.gm).prep_revision == 1
   end
 
@@ -85,15 +111,16 @@ defmodule AtlasWeb.McpToolsTest do
     assert [%{"type" => "paragraph", "content" => [%{"text" => "First"}]}] = stored(ctx)
 
     insert(ctx.token, "session", ctx.session.id, "log", [paragraph("Second")])
-    assert text(Atlas.Campaigns.Session, ctx.session.id, :log, ctx.gm) == "First\nSecond"
+
+    assert [%{"content" => [%{"text" => "First"}]}, %{"content" => [%{"text" => "Second"}]}] =
+             stored(ctx)
 
     operations =
       Enum.map(stored(ctx), &%{op: "delete", id: &1["id"]}) ++
         [%{op: "insert", blocks: [paragraph("Only this")]}]
 
     assert {false, _} = edit(ctx.token, "session", ctx.session.id, "log", operations)
-    assert text(Atlas.Campaigns.Session, ctx.session.id, :log, ctx.gm) == "Only this"
-    assert [%{"type" => "paragraph"}] = stored(ctx)
+    assert [%{"type" => "paragraph", "content" => [%{"text" => "Only this"}]}] = stored(ctx)
   end
 
   test "a writer who is not the GM cannot edit the section", ctx do
@@ -103,7 +130,7 @@ defmodule AtlasWeb.McpToolsTest do
              insert(stranger_token, "session", ctx.session.id, "prep", [paragraph("Hi")])
 
     assert message =~ "may write"
-    assert text(Atlas.Campaigns.Session, ctx.session.id, :prep, ctx.gm) == ""
+    assert stored(ctx, :prep) == []
   end
 
   test "a section that the record does not have is refused", ctx do
@@ -119,11 +146,12 @@ defmodule AtlasWeb.McpToolsTest do
     assert message =~ "image"
   end
 
-  test "campaign and character text follow the same rules", ctx do
+  test "the GM can edit the campaign description", ctx do
     assert {false, _} =
              insert(ctx.token, "campaign", ctx.campaign.id, "description", [paragraph("A keep.")])
 
-    assert text(Atlas.Campaigns.Campaign, ctx.campaign.id, :description, ctx.gm) == "A keep."
+    assert %{"description" => [%{"content" => [%{"text" => "A keep."}]}]} =
+             ok!(ctx.token, "get_campaign", %{input: %{id: ctx.campaign.id}})
   end
 
   test "notes: create, write, set visibility, rename, archive and restore", ctx do
@@ -132,7 +160,13 @@ defmodule AtlasWeb.McpToolsTest do
 
     list = for item <- ["a", "b"], do: %{type: "bulletListItem", content: item}
     assert {false, _} = insert(ctx.token, "note", note["id"], "body", list)
-    assert text(Atlas.Content.Note, note["id"], :body, ctx.gm) == "- a\n- b"
+
+    assert %{
+             "body" => [
+               %{"type" => "bulletListItem", "content" => [%{"text" => "a"}]},
+               %{"type" => "bulletListItem", "content" => [%{"text" => "b"}]}
+             ]
+           } = ok!(ctx.token, "get_note", %{input: %{id: note["id"]}})
 
     for {tool, input} <- [
           set_note_visibility: %{visibility: "everyone"},
@@ -147,10 +181,12 @@ defmodule AtlasWeb.McpToolsTest do
              Ash.get!(Atlas.Content.Note, note["id"], actor: ctx.gm)
   end
 
-  test "sessions and campaigns: create and update details", ctx do
+  test "the GM can create a campaign", ctx do
     created = ok!(ctx.token, "create_campaign", %{input: %{name: "New Keep"}})
     assert Ash.get!(Atlas.Campaigns.Campaign, created["id"], actor: ctx.gm).name == "New Keep"
+  end
 
+  test "the GM can schedule the next session and mark it done", ctx do
     next = ok!(ctx.token, "create_session", %{input: %{campaign_id: ctx.campaign.id}})
     assert next["number"] == 2
     assert Ash.get!(Atlas.Campaigns.Session, next["id"], actor: ctx.gm).title == nil
@@ -571,20 +607,35 @@ defmodule AtlasWeb.McpToolsTest do
       assert %{"inserted" => ["n1", _generated, "n3"]} = Jason.decode!(result)
 
       log = stored(ctx)
-      assert PlainText.render(log) =~ "before\n# Act one\nafter\nThe party met"
+
+      assert [
+               %{"content" => [%{"text" => "before"}]},
+               %{"type" => "heading", "content" => [%{"text" => "Act one"}]},
+               %{"id" => "n1", "content" => [%{"text" => "after"}]},
+               %{"content" => [%{"text" => "The party met "} | _]}
+               | _
+             ] = log
+
       assert [%{"id" => "n3"}] = block(log, "last")["children"]
     end
 
-    test "delete removes a block with its nested blocks, and move keeps them", ctx do
-      operations = [%{op: "delete", id: "img"}, %{op: "move", id: "l1", after: "last"}]
-
+    test "deleting a block also removes its nested blocks", ctx do
       assert {false, _} =
-               edit(ctx.token, "session", ctx.session.id, "log", operations, %{
-                 remove_images: true
-               })
+               edit(ctx.token, "session", ctx.session.id, "log", [%{op: "delete", id: "l1"}])
 
-      log = stored(ctx)
-      assert ~w(h1 p1 u1 d1 last l1) == Enum.map(log, & &1["id"])
+      log = read(ctx)["log"]
+      assert ~w(h1 p1 img u1 d1 last) == Enum.map(log, & &1["id"])
+      refute block(log, "l1a")
+    end
+
+    test "moving a block keeps its nested blocks", ctx do
+      assert {false, _} =
+               edit(ctx.token, "session", ctx.session.id, "log", [
+                 %{op: "move", id: "l1", after: "last"}
+               ])
+
+      log = read(ctx)["log"]
+      assert ~w(h1 p1 img u1 d1 last l1) == Enum.map(log, & &1["id"])
       assert [%{"id" => "l1a"}] = block(log, "l1")["children"]
     end
 
@@ -671,7 +722,10 @@ defmodule AtlasWeb.McpToolsTest do
       ]
 
       assert {false, _} = edit(ctx.token, "session", ctx.session.id, "log", operations)
-      assert Atlas.RichText.Document.image_ids(stored(ctx)) == [ctx.image]
+      url = "atlas-image:#{ctx.image}"
+
+      assert [%{"props" => %{"url" => ^url}}] =
+               Enum.filter(read(ctx)["log"], &(&1["type"] == "image"))
     end
 
     test "an edit that deletes many blocks is refused unless delete_many is set", ctx do
@@ -701,7 +755,7 @@ defmodule AtlasWeb.McpToolsTest do
 
       assert %{"warnings" => [warning]} = Jason.decode!(result)
       assert warning =~ ~s(operations[0]: block "p1" lost bold, link, mention)
-      assert PlainText.render(stored(ctx)) =~ "Plain now"
+      assert %{"content" => [%{"text" => "Plain now"}]} = block(read(ctx)["log"], "p1")
     end
 
     test "an update that keeps its styles and sends the hash has no warning", ctx do
@@ -746,6 +800,9 @@ defmodule AtlasWeb.McpToolsTest do
       assert {false, _} =
                insert(ctx.token, "session", ctx.session.id, "log", [paragraph("Newer")])
 
+      before = stored(ctx)
+      assert %{"content" => [%{"text" => "Newer"}]} = List.last(before)
+
       assert {true, message} =
                edit(
                  ctx.token,
@@ -757,7 +814,7 @@ defmodule AtlasWeb.McpToolsTest do
                )
 
       assert message =~ "changed since you read it"
-      refute PlainText.render(stored(ctx)) =~ "Stale"
+      assert stored(ctx) == before
     end
 
     test "deleting every block leaves an empty paragraph that the next insert replaces", ctx do
@@ -880,8 +937,6 @@ defmodule AtlasWeb.McpToolsTest do
                %{"text" => "\n"},
                %{"text" => "with a limp", "styles" => %{"italic" => true}}
              ] = limp
-
-      assert {:ok, _} = Atlas.RichText.Document.cast_input(stored(ctx), [])
     end
 
     test "writing back a table that get_session returned loses nothing", ctx do
@@ -1268,6 +1323,7 @@ defmodule AtlasWeb.McpToolsTest do
     end
 
     test "search requires an authenticated actor" do
+      # MCP rejects anonymous requests before the search action checks for an actor.
       assert {:error, _} =
                Atlas.Search.Request
                |> Ash.ActionInput.for_action(:search, %{query: "waterfall"})
@@ -1336,13 +1392,24 @@ defmodule AtlasWeb.McpToolsTest do
     end
   end
 
-  test "the tool descriptions name every block type, style and prop of the schema" do
-    for text <- [Atlas.Mcp.Guide.edit_blocks(), Atlas.Mcp.Guide.read_blocks()] do
-      for type <- Atlas.RichText.Document.block_types(), do: assert(text =~ type)
-      for style <- Atlas.RichText.Document.styles(), do: assert(text =~ style)
+  test "MCP clients can discover the block types, styles and props they can send back", ctx do
+    tools =
+      build_conn()
+      |> put_req_header("authorization", "Bearer " <> ctx.token)
+      |> put_req_header("accept", "application/json, text/event-stream")
+      |> post("/mcp", %{jsonrpc: "2.0", id: 1, method: "tools/list"})
+      |> json_response(200)
+      |> get_in(["result", "tools"])
+      |> Map.new(&{&1["name"], &1["description"]})
 
-      for prop <- Atlas.RichText.Collab.Blocks.props() |> Map.values() |> List.flatten(),
-          do: assert(text =~ prop)
+    for tool <- ~w(edit_blocks read_blocks) do
+      for term <-
+            ~w(paragraph heading quote bulletListItem numberedListItem checkListItem toggleListItem
+               codeBlock table image divider bold italic underline strike code textColor
+               backgroundColor textAlignment level isToggleable start checked language name url
+               caption showPreview previewWidth) do
+        assert tools[tool] =~ ~r/\b#{term}\b/, "#{tool} does not describe #{term}"
+      end
     end
   end
 end
