@@ -17,18 +17,18 @@ The deploy job connects with Tailscale. It needs the `TS_OAUTH_CLIENT_ID` and `T
 
 ## Workarounds and prereleases
 
-Last checked 2026-12-18.
+Last checked 2026-12-31.
 
-- The Dockerfile uses `curl` to pre-seed the `y_ex` and `vix` NIF
-  caches before `mix deps.compile`. This bypasses Erlang's HTTP client rejecting
-  large GitHub redirect headers. Both packages still verify checksums. The
-  release assets for `y_ex` 0.15.0 (NIF 2.15) and `vix` 0.46.0 (NIF 2.17) exist
-  on GitHub for x86_64 and aarch64. Remove the workaround only after the
-  container build works without it. Docker is unavailable here, so this is untested.
-- Keep `tsrs` `7.1.0-rc.5`, the newest release, until a stable release works with
-  oxlint's type checker. No stable release exists yet.
-- BlockNote `0.58.0` pins `lib0` to `1.0.0-rc.36`. `rc.37` exists, but only a
-  BlockNote release can move it. Babel uses prereleases of `gensync` and
+- The Dockerfile uses `curl` to pre-seed the `y_ex` and `vix` NIF caches. This
+  bypasses Erlang's HTTP client rejecting large GitHub redirect headers. Both
+  packages verify checksums. The `y_ex` 0.16.0 release has NIF 2.15 assets for
+  x86_64 and aarch64, and the x86_64 download passed outside Docker. Keep the
+  workaround until the container builds from an empty cache without it.
+- Keep `tsrs` at `7.1.0` until `7.1.1` passes the release-age policy. Removed all
+  nine exclusions for `7.1.0`. Oxlint still needs a type-aware linter executable;
+  TypeScript `7.1.2` alone does not provide it.
+- BlockNote `0.59.0` still pins `lib0` to `1.0.0-rc.36`. `rc.37` exists, but
+  BlockNote must update its pin. Babel still uses prereleases of `gensync` and
   `@jridgewell/gen-mapping`. Recheck when the parent packages accept stable releases.
 - Hold `ash_typescript` at exactly `0.19.4` in `apps/api/mix.exs`. Version `0.20.1`
   adds `ash_rpc` and fails codegen: "returns an undeclared custom type,
@@ -37,16 +37,19 @@ Last checked 2026-12-18.
   declared fields, but its value is a block array. Fix: give the type a storage type
   that matches its value, or a field model that 0.20 accepts. Then move to `0.20.x`
   and remove `type_mapping_overrides` and `input_field_formatter` from
-  `config/config.exs`. Retested 2026-12-18.
+  `config/config.exs`. A codegen dry run reproduced the error on 2026-12-31.
 - Hold `bcrypt_elixir` at `3.3.2`. Version `4.0.0` conflicts with the `~> 3.0`
   requirement of `ash_authentication` and `ash_authentication_phoenix`.
 - `pnpm-workspace.yaml` overrides `typed-rest-client` to `3.1.3` (Stryker requests
-  `~2.3.0`, which pins a vulnerable `qs`) and `minimatch` under Stryker core to
-  `11.0.31` (Stryker requests `~10.2.4`). Both are test-only. A Stryker dry run
-  passes. Remove them when Stryker accepts patched versions of both. Do not add
-  `minimumReleaseAgeExclude` entries for them.
-- `mise install erlang@29.2` timed out while it built from source. Use the prebuilt
-  OTP 29.2 build from builds.hex.pm if the build fails again.
+  `~2.3.0`, which resolves to a package that pins vulnerable `qs` `6.15.1`) and
+  `minimatch` under Stryker core to `11.0.31` (Stryker requests `~10.2.4`). Both
+  are test-only. With Stryker `10.3.0`, removing the overrides restores four `qs`
+  and two `minimatch` advisories. A Stryker dry run passes with both overrides.
+  Remove them when Stryker accepts patched versions. Do not add release-age
+  exclusions for them.
+- `mise install erlang@29.2.1` timed out during the source build. The prebuilt
+  Ubuntu 24.04 archive from `builds.hex.pm` worked on Debian 13. Use `mise link`
+  to register a prebuilt installation if the local build times out again.
 
 ## Open audit findings
 
@@ -59,16 +62,17 @@ are disabled (HTTP 403). `mix deps.audit` is unavailable.
   advisory is not reachable. The owner accepted this on 2026-12-18. Recheck when
   Ash Authentication allows Assent `0.3.2` or later, and when Atlas adds Apple sign-in.
 
-## Verification on 2026-12-18
+## Verification on 2026-12-31
 
-The update moved pnpm to `12.30.1` and updated `@tanstack/react-query` and
-`lucide-react`. Node `26.15.1`, Erlang `29.2`, Elixir `1.20.5`, and PostgreSQL
-`18.7` are current for their majors. PostgreSQL 19.0 exists; a major move needs a
-data migration plan. CI actions are at the latest majors. No migrations or host
-settings changed. The `mise` global config outside this repository must also use
-Node `26.15.1`.
+The update moved pnpm to `12.31.0` and Erlang to `29.2.1`, including the Docker
+image pins. Node `26.15.1`, Elixir `1.20.5`, and PostgreSQL `18.7` remain current
+for their major versions. PostgreSQL 19.0 needs a separate data migration plan.
+GitHub Actions are at their latest major versions. No migration files or host
+settings changed. The global `mise` config must also use Node `26.15.1`.
 
-- Passed: frozen pnpm install, `pnpm run precommit`, 157 web tests.
-- Unverified: container builds and Coolify settings. Docker is unavailable.
-- Not run locally: API tests, mutation tests. Hosted CI covers the API tests.
-  No browser E2E suite exists.
+- Passed locally: frozen pnpm install, `pnpm run precommit`, 154 web tests, and
+  123 focused API tests, and the Stryker dry run (153 tests; no mutations executed).
+- PR CI runs the API and web suites, builds the Docker image without publishing
+  it, and starts the stack with local PostgreSQL. There is no hosted preview or
+  browser E2E suite. The `production` environment and release workflow accept
+  `master` only. Coolify uses Docker Image mode, not a branch deploy.
