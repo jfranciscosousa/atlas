@@ -1,6 +1,14 @@
-import { test } from "vitest";
+import { onTestFinished, test, vi } from "vitest";
+import { act, createElement, type ComponentType } from "react";
 import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { getDocument } from "@blocknote/server-util/dom";
 
 import { pageTitle } from "./page-title.ts";
 
@@ -29,6 +37,8 @@ test("a title skips empty parts and cleans whitespace", () => {
 });
 
 // A page that sets no title would show "Atlas" in the tab. This test fails until it sets one.
+// It reads source text: to render every page needs a router, seeded query data, and an editor for
+// each route. Without that harness, only this guard fails when a new route forgets its title.
 const ROUTES = new URL("../routes/", import.meta.url);
 const COMPONENTS = new URL("../components/", import.meta.url);
 
@@ -62,17 +72,78 @@ for (const { name, source } of pageRoutes) {
       : source;
     assert.match(owner, /\busePageTitle\(/);
   });
-
-  if (source.includes("notFoundComponent")) {
-    test(`${name} renders the shared not found page`, () => {
-      assert.match(source, /<NotFound\b/);
-    });
-  }
 }
 
-test("the root route sets the page title of its own pages", () => {
-  const root = readFileSync(new URL("__root.tsx", ROUTES), "utf8");
-  const uses = root.match(/\busePageTitle\(/g) ?? [];
-  // The 404 page and the connection error page.
-  assert.equal(uses.length, 2);
+const routes = import.meta.glob<{
+  Route: {
+    options: {
+      notFoundComponent?: ComponentType;
+      errorComponent?: unknown;
+    };
+  };
+}>("../routes/*.tsx", { eager: true });
+
+// Titles are set in an effect, so the page must mount in a DOM. The server render runs none.
+async function tabTitleOf(page: ComponentType) {
+  const document = getDocument();
+  const window = document.defaultView!;
+  onTestFinished(() => void vi.unstubAllGlobals());
+  vi.stubGlobal("window", window);
+  vi.stubGlobal("self", window);
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("HTMLElement", window.HTMLElement);
+  vi.stubGlobal("scrollTo", () => {});
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const { createRoot } = await import("react-dom/client");
+
+  const router = createRouter({
+    routeTree: createRootRoute({ component: () => createElement(page) }),
+    history: createMemoryHistory(),
+  });
+  await router.load();
+  const view = createRoot(document.body);
+  await act(async () =>
+    view.render(createElement(RouterProvider<typeof router>, { router }))
+  );
+  const title = document.title;
+  await act(async () => view.unmount());
+  return title;
+}
+
+const NOT_FOUND_TITLES: Record<string, string> = {
+  __root: "Page not found · Atlas",
+  "_authenticated.campaigns.$campaignId": "Campaign not found · Atlas",
+  "_authenticated.campaigns.$campaignId_.characters.$characterId":
+    "Character not found · Atlas",
+  "_authenticated.campaigns.$campaignId_.entries.$entryId":
+    "Entry not found · Atlas",
+  "_authenticated.campaigns.$campaignId_.notes.$noteId":
+    "Note not found · Atlas",
+  "_authenticated.campaigns.$campaignId_.preview_.entries.$entryId":
+    "Entry not found · Atlas",
+  "_authenticated.campaigns.$campaignId_.sessions.$sessionId":
+    "Session not found · Atlas",
+  "_authenticated.skills.$skillId": "Skill not found · Atlas",
+};
+
+test("every not found page is covered", () => {
+  const withNotFound = Object.entries(routes)
+    .filter(([, route]) => route.Route.options.notFoundComponent)
+    .map(([path]) => path.slice("../routes/".length, -".tsx".length));
+  assert.deepEqual(withNotFound.sort(), Object.keys(NOT_FOUND_TITLES).sort());
+});
+
+for (const [name, title] of Object.entries(NOT_FOUND_TITLES)) {
+  test(`the not found page of ${name} sets the tab title`, async () => {
+    const { options } = routes[`../routes/${name}.tsx`]!.Route;
+    assert.equal(await tabTitleOf(options.notFoundComponent!), title);
+  });
+}
+
+test("the connection error page sets the tab title", async () => {
+  const { options } = routes["../routes/__root.tsx"]!.Route;
+  assert.equal(
+    await tabTitleOf(options.errorComponent as ComponentType),
+    "Connection error · Atlas"
+  );
 });

@@ -2,14 +2,13 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import {
-  FORBIDDEN_MESSAGE,
   isForbidden,
   parseCheckpointList,
   parseCheckpointVersion,
   previewText,
 } from "./checkpoints.ts";
 
-test("parseCheckpointList maps the server keys, newest first", () => {
+test("a history keeps the server order and the revision, time and preview of each version", () => {
   const list = parseCheckpointList({
     revision: 3,
     checkpoints: [
@@ -42,7 +41,7 @@ test("parseCheckpointList maps the server keys, newest first", () => {
   );
 });
 
-test("parseCheckpointList accepts an empty history", () => {
+test("a section with no checkpoints has an empty history", () => {
   assert.deepEqual(parseCheckpointList({ revision: 0, checkpoints: [] }), {
     revision: 0,
     checkpoints: [],
@@ -50,7 +49,7 @@ test("parseCheckpointList accepts an empty history", () => {
   assert.deepEqual(parseCheckpointList({}).checkpoints, []);
 });
 
-test("parseCheckpointVersion keeps the blocks for the read-only preview", () => {
+test("a saved version keeps its blocks for the read-only preview", () => {
   const blocks = [
     { type: "paragraph", content: [{ type: "text", text: "First" }] },
   ];
@@ -70,19 +69,18 @@ test("parseCheckpointVersion keeps the blocks for the read-only preview", () => 
   );
 });
 
-test("isForbidden detects the error for a person who may not edit the section", () => {
-  // The server test for `Checkpoints.forbidden_message/0` pins the same text.
+test("only the forbidden error of the server means the person may not edit the section", () => {
+  // The literal is the text of `@forbidden` in `Atlas.RichText.Checkpoints`.
   assert.equal(
-    FORBIDDEN_MESSAGE,
-    "is not a section that exists and that you may change"
+    isForbidden("is not a section that exists and that you may change"),
+    true
   );
-  assert.equal(isForbidden(FORBIDDEN_MESSAGE), true);
   assert.equal(isForbidden("a section that you may change"), false);
   assert.equal(isForbidden("Could not load the history."), false);
   assert.equal(isForbidden(undefined), false);
 });
 
-test("previewText names an empty version", () => {
-  assert.equal(previewText("  Hello "), "  Hello ".trim() || "");
+test("an empty version has a placeholder preview", () => {
+  assert.equal(previewText("  Hello "), "Hello");
   assert.equal(previewText("   "), "(Empty text)");
 });

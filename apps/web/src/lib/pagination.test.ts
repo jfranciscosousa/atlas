@@ -12,12 +12,17 @@ test("a list of 60 rows has three pages of 25, and an empty list has one", () =>
 });
 
 test("a page holds its own rows, and a page that does not exist gives the nearest page that does", () => {
-  assert.deepEqual(pageSlice(items, 1), items.slice(0, 25));
-  assert.deepEqual(pageSlice(items, 2), items.slice(25, 50));
+  // The first row, the last row and the number of rows of one page.
+  const rows = (page: number) => {
+    const slice = pageSlice(items, page);
+    return [slice[0], slice.at(-1), slice.length];
+  };
+  assert.deepEqual(rows(1), [1, 25, 25]);
+  assert.deepEqual(rows(2), [26, 50, 25]);
   assert.deepEqual(pageSlice([], 1), []);
   assert.equal(clampPage(9, 60), 3);
   assert.equal(clampPage(0, 60), 1);
-  assert.deepEqual(pageSlice(items, 9), items.slice(50));
+  assert.deepEqual(rows(9), [51, 60, 10]);
 });
 
 test("the page in a URL is a whole number above 1, or nothing", () => {

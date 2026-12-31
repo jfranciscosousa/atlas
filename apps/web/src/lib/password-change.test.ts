@@ -133,8 +133,10 @@ test("password card UI states expand, cancel, save, and clear older success", ()
     open: false,
     saved: false,
   });
-  assert.deepEqual(passwordCardReducer(opened, { type: "saved" }), {
-    open: false,
-    saved: true,
+  const saved = passwordCardReducer(opened, { type: "saved" });
+  assert.deepEqual(saved, { open: false, saved: true });
+  assert.deepEqual(passwordCardReducer(saved, { type: "open" }), {
+    open: true,
+    saved: false,
   });
 });

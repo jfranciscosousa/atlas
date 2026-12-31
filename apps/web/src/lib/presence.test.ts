@@ -7,7 +7,7 @@ const user = (key: string, name: string) => ({
   user: { key, name, color: "#16a34a" },
 });
 
-test("whoIsHere lists others by name, once per person", () => {
+test("presence lists the other people by name, once per person", () => {
   const states = new Map<number, unknown>([
     [1, user("self", "Me")],
     [2, user("b", "Bob")],
@@ -20,7 +20,7 @@ test("whoIsHere lists others by name, once per person", () => {
   );
 });
 
-test("whoIsHere hides the own person in another tab and the own client", () => {
+test("presence never shows the own person, in this tab or another one", () => {
   const states = new Map<number, unknown>([
     [1, user("self", "Me")],
     [2, user("self", "Me")],
@@ -30,7 +30,7 @@ test("whoIsHere hides the own person in another tab and the own client", () => {
   assert.equal(whoIsHere(states, 1, undefined).length, 1);
 });
 
-test("whoIsHere skips states without a server-set identity", () => {
+test("presence skips states without a server-set identity", () => {
   const states = new Map<number, unknown>([
     [2, null],
     [3, {}],
@@ -41,7 +41,7 @@ test("whoIsHere skips states without a server-set identity", () => {
   assert.deepEqual(whoIsHere(states, 1, "self"), []);
 });
 
-test("summarize shows five people and counts the rest", () => {
+test("presence shows five people and counts the rest", () => {
   const people = Array.from({ length: 8 }, (_, i) => ({
     key: `k${i}`,
     name: `P${i}`,

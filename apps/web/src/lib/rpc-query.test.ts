@@ -12,7 +12,7 @@ import {
   useNoteCreate,
 } from "../hooks/use-notes.ts";
 
-test("one partial key matches the active and archived lists of a campaign only", () => {
+test("the active and archived note lists of one campaign are addressed together", () => {
   const client = new QueryClient();
   for (const [campaignId, archived] of [
     ["a", false],

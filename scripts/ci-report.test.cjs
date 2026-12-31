@@ -175,6 +175,8 @@ test("cache state comes from restore and save evidence", () => {
     state: "miss",
     saved: true,
   });
+  // Only the Mix cache counts.
+  assert.equal(parseCache("Cache hit for: other-key").state, "unknown");
   assert.deepEqual(parseCache("No cache line"), {
     state: "unknown",
     saved: null,
@@ -250,8 +252,6 @@ test("incomplete partitions cannot produce misleading comparisons", () => {
   assert.equal(summary.apiWindowSeconds, null);
   assert.equal(summary.apiSumSeconds, null);
   assert.equal(summary.apiParallelism, null);
-  assert.equal(parseCache("Cache hit for: other-key").state, "unknown");
-  assert.equal(formatSeconds(119.9), "1m 59.9s");
 });
 
 test("an in-progress run has no workflow wall time", () => {
@@ -277,10 +277,11 @@ test("a log without a cache line is unknown, not a hit or a miss", () => {
   assert.match(report, /cache unknown \(no cache line in log\)/);
 });
 
-test("format helpers keep unavailable values explicit", () => {
+test("durations and ratios keep unavailable values explicit", () => {
   assert.equal(formatSeconds(null), "unavailable");
   assert.equal(formatSeconds(21.6), "21.6s");
   assert.equal(formatSeconds(66), "1m 6s");
+  assert.equal(formatSeconds(119.9), "1m 59.9s");
   assert.equal(formatSignedSeconds(-4.4), "-4.4s");
   assert.equal(formatSignedSeconds(-0.04), "0s");
   assert.equal(formatRatioDelta(3.6, 3.7), "+0.1x");
